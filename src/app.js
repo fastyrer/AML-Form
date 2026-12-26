@@ -1,16 +1,35 @@
 const $ = id=>document.getElementById(id);
 const esc = value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-let states=[{},{}], stage=0, pages=[0,0], dirty=false, checking=false, touched=new Set();
+let answers={}, pageIndex=0, dirty=false, checking=false, touched=new Set();
 let sections, issues;
-const current=()=>states[stage];
-const activeList=()=>sections[pages[stage]].list;
+const current=()=>answers;
+const activeList=()=>sections[pageIndex].list;
 const fields=s=>s.list.filter(item=>item.kind==='field');
+const noExpiry='No expiry date';
+const personExample=format=>format==='owner'?'Alex Smith, Maltese, 25%':'Alex Smith, Maltese';
+// Each name part starts with a letter. Allow diacritics, initials and compound names.
+const namePart=/^\p{L}[\p{L}\p{M}]*(?:[’'ʼ‐‑-]\p{L}[\p{L}\p{M}]*)*\.?$/u;
+function parsePerson(text,owner){
+  const example=personExample(owner?'owner':'person');
+  const error=message=>({error:message+' Example: '+example+'.'});
+  if(/[\r\n]/.test(text))return error('Use one row per person.');
+  const parts=text.trim().match(owner?/^([^,]+),([^,]+),\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*%$/:/^([^,]+),([^,]+)$/);
+  if(!parts)return error(owner?'Separate full name, nationality and share with commas. Include the % sign.':'Enter full name and nationality, separated by a comma.');
+  const name=parts[1].trim(),nationality=parts[2].trim(),share=parts[3];
+  const words=name.split(/\s+/);
+  if(words.length<2||!words.every(w=>namePart.test(w)))return error('Enter at least two parts of the full name using letters.');
+  if(!nationality.split(/\s+/).every(w=>namePart.test(w))||!/\p{L}.*\p{L}/u.test(nationality))return error('Enter a nationality using letters.');
+  if(owner&&!(numeric(share)>0&&numeric(share)<=100))return error('Ownership must be greater than 0% and at most 100%.');
+  return {name,nationality,share};
+}
 function validate(f,v){
   if(f.problem)return f.problem;
   const raw=v[f.key];
+  if(f.allowNoExpiry&&raw===noExpiry)return '';
   if(f.type==='check')return raw===true||f.optional?'':'Confirm this statement.';
   const s=String(raw??'').trim();
   if(!s)return f.optional?'':'This field is required.';
+  if(f.personFormat)return parsePerson(s,f.personFormat==='owner').error||'';
   if(Array.isArray(f.type)&&!f.type.includes(raw))return 'Choose a listed option.';
   switch(f.type){
     case 'email':if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))return 'Enter a valid email address.';break;
@@ -35,18 +54,33 @@ function validate(f,v){
   }
   return '';
 }
-// Keep only reachable answers. Inactive branches are also excluded from exported drafts.
-function project(index,values) {
+// Copy linked addresses in order so correspondence can follow the operational address.
+// A manual change detaches that address only. Earlier drafts used shorter option labels.
+function syncAddresses(v) {
+  for(const key of addressTargets){
+    if(v[key]==='Registered address')v[key]=registeredChoice;
+    if(v[key]==='Operational address')v[key]=operatingChoice;
+    const source=addressSources[v[key]];
+    if(typeof source!=='string')continue;
+    for(const part in addressParts)v[key+'.'+part]=v[source+'.'+part]??'';
+  }
+}
+// Inactive answers are excluded from validation, printing and saved drafts.
+function project(values) {
+  values={...values};
+  const legacyStatuses={'In formation':statuses[0],'In reorganisation or acquisition':statuses[4],'In insolvency or bankruptcy':statuses[5]};
+  if(Object.hasOwn(legacyStatuses,values.status))values.status=legacyStatuses[values.status];
+  if(stage===0)syncAddresses(values);
   const clean={};
-  for(const s of questionnaire(index,values)) for(const f of s.list) {
+  for(const s of questionnaire(values)) for(const f of s.list) {
     if(f.kind==='add')clean[f.key]=f.count;
     if(f.kind==='field' && f.type!=='message' && Object.hasOwn(values,f.key))clean[f.key]=values[f.key];
   }
   return clean;
 }
 function update(){
-  states[stage]=project(stage,current());
-  sections=questionnaire(stage,current());
+  answers=project(current());
+  sections=questionnaire(current());
   issues=sections.map(s=>fields(s).map(f=>({...f,error:validate(f,current())})).filter(f=>f.error));
 }
 function changed(){
@@ -55,82 +89,90 @@ function changed(){
 }
 function resetChecks(){checking=false;touched.clear();}
 function edit(key,value){
+  const signed=stage===1&&hasSignature;
+  if(signed)clearSignature();
   current()[key]=value;
-  if(!key.startsWith('agree')&&pages[stage]!==sections.length-1)
+  if(!key.startsWith('agree')&&pageIndex!==sections.length-1)
     declarations.forEach((_,i)=>delete current()['agree'+i]);
   changed();
+  if(signed)$('status').textContent='Answers changed. Please sign again.';
 }
 function renderNav(){
-  const page=pages[stage];
-  $('stages').innerHTML=stages.map((s,i)=>'<button data-stage="'+i+'" aria-pressed="'+(i===stage)+'">'+s+'</button>').join('');
+  document.body.classList.toggle('due',stage===1);
+  $('title').textContent=document.title=formTitle;
+  $('orientation').hidden=stage===1;
+  $('equivalent').textContent=stage===1?'(or the equivalent option depending on your browser)':'(or the equivalent option in your browser)';
   const required=sections.flatMap(fields).filter(f=>!f.optional);
   const completed=required.filter(f=>!validate(f,current())).length;
-  $('progress').innerHTML='<div class="between"><b>Required answers</b><span>'+completed+' / '+required.length+'</span></div><progress aria-label="Required answers completed" value="'+completed+'" max="'+required.length+'"></progress>';
+  $('progress').textContent='Required answers: '+completed+' / '+required.length;
   document.querySelector('nav').innerHTML=sections.map((s,i)=>{
     const done=!issues[i].length, bad=!done&&checking;
-    return '<button data-page="'+i+'" class="'+(done?'done':bad?'bad':'')+'" '+(i===page?'aria-current="step"':'')+'><span>'+(done?'✓':bad?'!':i+1)+'</span>'+s.name+'</button>';
+    return '<button data-page="'+i+'" class="'+(bad?'bad':'')+'">'+s.name+(done?' ✓':bad?' ('+issues[i].length+')':'')+'</button>';
   }).join('');
-  const nav=document.querySelector('nav'),btn=nav.children[page];
-  if(nav.scrollWidth>nav.clientWidth)nav.scrollLeft=btn.offsetLeft-nav.firstElementChild.offsetLeft;
   const errors=issues.flat().length;
   $('summary').innerHTML=!checking?'':errors?'<strong>'+errors+' answer'+(errors===1?' needs':'s need')+' attention</strong><div>'+issues.map((arr,i)=>arr.length?'<button class="link" data-jump="'+i+'">'+sections[i].name+' ('+arr.length+')</button>':'').join('')+'</div>':'All active fields pass the form checks. Review the content before signing.';
-  $('back').hidden=page===0;
-  $('next').textContent=page===sections.length-1?'Print / Save PDF':'Continue →';
-}
-function control(f) {
-  const k=esc(f.key), value=current()[f.key]??'';
-  const id='f-'+k, err=checking||touched.has(f.key)||f.type==='message'?validate(f,current()):'';
-  const desc=' aria-describedby="e-'+k+'" aria-invalid="'+!!err+'"';
-  const attrs=' id="'+id+'" data-key="'+k+'" '+(f.optional?'':'required')+desc;
-  const label=esc(f.label)+(f.optional&&f.type!=='check'?'<small>Optional</small>':'');
-  let field='';
-  if(f.type==='message') field='<span tabindex="-1" id="'+id+'"></span>';
-  else if(f.type==='check')field='<label class="tick"><input type="checkbox"'+attrs+(value===true?' checked':'')+'><span>'+label+'</span></label>';
-  else {
-    field='<label for="'+id+'">'+label+'</label>';
-    if(Array.isArray(f.type)){
-      field+='<select'+attrs+'><option value="">Select an option</option>'+f.type.map(s=>'<option '+(s===value?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select>';
-    }else if(f.type==='area')field+='<textarea maxlength="16000" rows="3"'+attrs+'>'+esc(value)+'</textarea>';
-    else{
-      const type=f.type==='past'?'date':['email','tel','url','date','month'].includes(f.type)?f.type:'text';
-      const range=f.type==='past'?' max="'+today()+'"':f.minDate?' min="'+esc(f.minDate)+'"':'';
-      const mode=['amount','percent'].includes(f.type)?' inputmode="decimal"':f.type==='integer'?' inputmode="numeric"':'';
-      field+='<input autocomplete="off" type="'+type+'" maxlength="1000"'+mode+range+attrs+' value="'+esc(value)+'">';
-    }
-  }
-  return '<div class="field '+(f.wide?'wide':'')+'">'+field+'<div class="error" id="e-'+k+'"'+(err?'':' hidden')+'>'+esc(err)+'</div></div>';
-}
-function itemHTML(item){
-  const k=esc(item.key),label=esc(item.label);
-  switch(item.kind){
-    case 'field':return control(item);
-    case 'heading':return '<h3>'+label+'</h3>';
-    case 'record':return '<div class="rowhead">'+label+(item.count>item.min?'<button data-remove="'+k+'" data-index="'+item.index+'">Remove</button>':'')+'</div>';
-    case 'add':return '<button data-add="'+k+'">+ Add '+label.toLowerCase()+'</button>';
-    case 'copy':return '<button id="copy" '+(!states[0].legal?'disabled':'')+'>Copy matching answers from Initial</button>';
-    default:return '<div class="'+item.kind+'">'+label+'</div>';
-  }
 }
 function draw(focusKey){
   update();renderNav();
-  const i=pages[stage],s=sections[i];
-  $('page').innerHTML='<div class="eyebrow">'+stages[stage]+' &nbsp; / &nbsp; Section '+(i+1)+' of '+sections.length+'</div><h2>'+s.name+'</h2><p class="sub">'+s.intro+' All fields are required unless marked optional.</p><div class="grid">'+s.list.map(itemHTML).join('')+'</div>';
+  $('page').innerHTML=tableHTML();
   if(focusKey)$('f-'+focusKey)?.focus({preventScroll:true});
 }
 function navigate(i,firstError=false){
-  pages[stage]=i;draw();
-  const f=firstError&&issues[i][0];
-  const target=f?$('f-'+f.key):$('main');
+  pageIndex=i;
+  $('sections').open=false;
+  draw();
+  const block=$('page').querySelector('[data-section="'+i+'"]');
+  const error=firstError&&block.querySelector('[aria-invalid=true]');
+  const target=error||block;
   target.focus({preventScroll:true});
-  if(f)target.scrollIntoView({block:'center'});
-  else window.scrollTo(0,0);
+  if(!error&&!i)window.scrollTo(0,0);
+  else target.scrollIntoView({block:error?'center':'start'});
+}
+function selectSection(el){
+  const block=el.closest('[data-section]');
+  if(block)pageIndex=Number(block.dataset.section);
+}
+$('page').addEventListener('focusin',e=>selectSection(e.target));
+function showError(f){
+  const err=checking||touched.has(f.key)||f.type==='message'?validate(f,current()):'';
+  $('f-'+f.key).setAttribute('aria-invalid',String(!!err));
+  $('e-'+f.key).textContent=err;
+  $('e-'+f.key).hidden=!err;
 }
 function inputChanged(e){
-  const el=e.target,k=el.dataset.key;
+  const el=e.target,k=el.dataset.key||el.dataset.perpetual;
   if(!k)return;
+  selectSection(el);
+  if(el.dataset.perpetual){
+    if(el.checked&&current()[k]&&!confirm('Replace the expiry date with “No expiry date”?')){
+      el.checked=false;return;
+    }
+    edit(k,el.checked?noExpiry:'');
+    draw();
+    const target=el.checked?$('page').querySelector('[data-perpetual="'+k+'"]'):$('f-'+k);
+    target.focus({preventScroll:true});
+    return;
+  }
   const value=el.type==='checkbox'?el.checked:el.value;
   if(el.tagName==='SELECT'||el.type==='checkbox'||k.endsWith('.clients')){
-    const nextValues=project(stage,{...current(),[k]:value});
+    // Only an explicit menu action resets a block. Editing a copied field keeps its siblings.
+    if(stage===0&&addressTargets.includes(k)&&value==='Other'){
+      for(const part in addressParts){
+        const fieldKey=k+'.'+part;
+        current()[fieldKey]='';
+        touched.delete(fieldKey);
+      }
+    }
+    const nextValues=project({...current(),[k]:value});
+    if(stage===0&&addressTargets.includes(k)&&addressSources[value]&&current()[k]==='Other'){
+      const replacing=Object.keys(addressParts).some(part=>{
+        const key=k+'.'+part;
+        return current()[key]&&current()[key]!==nextValues[key];
+      });
+      if(replacing&&!confirm('Replace the address you entered with the selected address?')){
+        el.value=current()[k];return;
+      }
+    }
     const lost=Object.keys(current()).some(key=>!(key in nextValues)&&current()[key]&&typeof current()[key]!=='number');
     if(lost && !confirm('This change will clear answers that no longer apply. Continue?')){
       if(el.type==='checkbox')el.checked=current()[k]===true;
@@ -138,26 +180,45 @@ function inputChanged(e){
       return;
     }
   }
+  const destination=addressTargets.find(target=>k.startsWith(target+'.'));
+  if(stage===0&&destination&&value!==current()[k])current()[destination]='Other';
   edit(k,value);
   const old=activeList();
+  const confirmed=declarations.some((_,i)=>$('f-agree'+i)?.checked);
   update();
   const next=activeList();
   // Retain the native editing control and caret while entering numbers or text.
   if(el.tagName==='SELECT'||el.type==='checkbox'||old.length!==next.length||next.some((f,i)=>f.key!==old[i].key)){
     const pos=el.selectionStart;
+    const top=el.getBoundingClientRect().top;
     draw(k);
+    const replacement=$('f-'+k);
+    if(replacement)window.scrollBy(0,replacement.getBoundingClientRect().top-top);
     if(pos!=null)$('f-'+k)?.setSelectionRange(pos,pos);
     return;
   }
   renderNav();
-  const nodes=document.querySelector('.grid').children;
+  for(const f of next)if(f.kind==='field'){
+    if(f.key!==k && (f.addressHeading||f.addressPart)){
+      const control=$('f-'+f.key), linked=current()[f.key]??'';
+      if(control.value!==linked){
+        if(f.addressHeading&&linked==='Other'){
+          const option=new Option('Other','Other',true,true);
+          option.hidden=true;
+          control.add(option);
+        }else control.value=linked;
+      }
+      if(f.addressHeading)$('page').querySelector('[data-other="'+f.key+'"]').hidden=linked!=='Other';
+    }
+    showError(f);
+  }
+  if(confirmed && pageIndex!==sections.length-1){
+    declarations.forEach((_,i)=>{$('f-agree'+i).checked=false;});
+    for(const f of fields(sections.at(-1)))showError(f);
+  }
   next.forEach((f,i)=>{
-    if(f.kind==='calc')nodes[i].textContent=f.label;
-    if(f.kind==='field'){
-      const err=checking||touched.has(f.key)?validate(f,current()):'';
-      $('f-'+f.key).setAttribute('aria-invalid',String(!!err));
-      $('e-'+f.key).textContent=err;
-      $('e-'+f.key).hidden=!err;
+    if(f.kind==='calc'&&old[i]?.label!==f.label){
+      $('page').querySelector('[data-calc="'+pageIndex+'-'+i+'"]').textContent=f.label;
     }
   });
 }
@@ -166,7 +227,7 @@ $('page').addEventListener('focusout',e=>{
   const k=e.target.dataset.key;
   if(!k||!e.target.isConnected)return;
   touched.add(k);
-  const issue=issues[pages[stage]].find(f=>f.key===k);
+  const issue=issues.flat().find(f=>f.key===k);
   if(issue){
     $('e-'+k).hidden=false;$('e-'+k).textContent=issue.error;
     e.target.setAttribute('aria-invalid','true');
@@ -180,31 +241,16 @@ function removeRecord(item,index){
     const rest=key.slice(p.length),n=Number(rest.split('.')[0]);
     if(n!==index)copy[p+(n>index?n-1:n)+rest.slice(rest.indexOf('.'))]=value;
   }
-  states[stage]=copy;edit(item.key,item.count-1);draw();
-}
-function copyInitial(){
-  const from=states[0],to=states[1];
-  if(!from.legal)return;
-  if(to.legal&&from.legal!==to.legal){alert('The company names differ. Review both questionnaires first.');return;}
-  if(!confirm('Copy company details, directors, beneficial owners and MLRO from Initial? Existing records will be kept. Review the copied answers.'))return;
-  const shared=new Set(['legal','trade','country','status','statusOther','pending','reg','regDate','hasLei','lei','model','mlro','mlroPlan','ubo','uboReason']);
-  const personal=['directors','ubos','officer'];
-  const skip=personal.filter(p=>Object.keys(to).some(k=>k.startsWith(p+'.')&&to[k]));
-  for(const [k,value] of Object.entries(from)){
-    if(!shared.has(k)&&!personal.some(p=>k===p||k.startsWith(p+'.')))continue;
-    if(skip.some(p=>k===p||k.startsWith(p+'.')))continue;
-    if((!to[k]||personal.includes(k))&&!/^(agree|completed|rep$|position$)/.test(k))to[k]=value;
-  }
-  edit('legal',to.legal);draw();
+  answers=copy;edit(item.key,item.count-1);draw();
 }
 $('screen').addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!b)return;
+  selectSection(b);
   const d=b.dataset;
-  if(d.stage!=null){stage=Number(d.stage);resetChecks();navigate(pages[stage]);}
   if(d.page!=null)navigate(Number(d.page));
   if(d.jump!=null)navigate(Number(d.jump),true);
-  if(b.id==='copy')copyInitial();
+  if(b.id==='importInitial'&&stage===1)showDraftDialog(false,true);
   if(d.add||d.remove){
     const item=activeList().find(f=>f.kind==='add'&&f.key===(d.add||d.remove));
     if(d.remove)return removeRecord(item,Number(d.index));
@@ -214,11 +260,15 @@ $('screen').addEventListener('click',e=>{
     if(f)$('f-'+f.key).focus();
   }
 });
-$('back').onclick=()=>navigate(pages[stage]-1);
-$('next').onclick=()=>{
-  if(pages[stage]<sections.length-1)return navigate(pages[stage]+1);
-  checkAll(true);
-};
+document.addEventListener('click',e=>{
+  if(!$('sections').contains(e.target))$('sections').open=false;
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('sections').open){
+    $('sections').open=false;$('sections').querySelector('summary').focus();
+  }
+});
+$('next').onclick=()=>checkAll(true);
 $('check').onclick=()=>checkAll(false);
 function checkAll(print){
   checking=true;update();
@@ -229,27 +279,11 @@ function checkAll(print){
 }
 function preparePaper(){
   update();
-  const v=current();
   const incomplete=issues.some(a=>a.length);
-  let html='<img alt="Papaya" src="'+$('logo').src+'"><h1>'+stages[stage]+' questionnaire · Correspondent Account Services</h1>';
-  if(incomplete)html+='<p class="draftMark">INCOMPLETE DRAFT — DO NOT SUBMIT</p>';
-  html+='<p>'+esc(v.legal)+' · Form 0.1 · '+today()+'</p>';
-  for(const [i,s] of sections.entries()){
-    html+='<h2>'+(i+1)+'. '+s.name+'</h2>';
-    for(const f of s.list){
-      const t=esc(f.label);
-      if(f.kind==='heading'||f.kind==='record')html+='<h3>'+t+'</h3>';
-      if(f.kind==='calc')html+='<p class="answer">'+t+'</p>';
-      if(f.kind!=='field'||f.type==='message')continue;
-      let value=v[f.key];
-      if(f.type==='check')value=value===true?'Yes':f.optional?'No':'Not confirmed';
-      if(!value&&f.optional)continue;
-      if(['date','past'].includes(f.type)&&value)value=value.split('-').reverse().join('/');
-      const layout=String(value).length>260?'narrative':f.label.length<78?'compact':'';
-      html+='<div class="answer '+layout+'"><b>'+t+'</b><div>'+esc(value||'Unanswered')+'</div></div>';
-    }
-  }
-  $('paper').innerHTML=html+'<div class="signature">Authorised representative’s signature ____________________________<br>Date ____________________</div><p>Papaya Ltd · 31 Sliema Road, Gzira, GZR1637, Malta · C55146</p>';
+  $('paper').innerHTML=document.querySelector('.header').outerHTML+
+    '<h1 class="title">'+formTitle+'</h1>'+
+    (incomplete?'<p class="draftMark">INCOMPLETE DRAFT — DO NOT SUBMIT</p>':'')+
+    tableHTML(true)+document.querySelector('.bank').outerHTML;
 }
 window.addEventListener('beforeprint',preparePaper);
 window.addEventListener('afterprint',()=>{$('paper').replaceChildren();});

@@ -9,41 +9,76 @@ async function fileKey(password,salt){
 }
 async function encryptDraft(password){
   const salt=randomBytes(16),iv=randomBytes(12);
-  const bytes=utf8.encode(JSON.stringify({states,stage,pages}));
+  const draft={stage,answers,pageIndex};
+  if(stage===0)draft.sepaBasis='threeMonthTotals';
+  else draft.signature=signatureData();
+  const bytes=utf8.encode(JSON.stringify(draft));
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},await fileKey(password,salt),bytes);
   return new Blob([marker,salt,iv,encrypted],{type:'application/octet-stream'});
 }
-async function openDraft(file,password){
+// Convert the former separate Initial fields without changing the saved file.
+function upgradeInitial(v){
+  for(const [key,val] of Object.entries(v)){
+    const match=key.match(/^(officer|directors\.\d+|ubos\.\d+)\.(name|nationality|share)$/);
+    if(match){
+      const prefix=match[1]+'.';
+      const share=v[prefix+'share'];
+      const parts=[v[prefix+'name'],v[prefix+'nationality'],share?share+'%':''];
+      v[prefix+'summary']??=parts.filter(Boolean).join(', ');
+    }
+    if(/^permits\.\d+\.expires$/.test(key)&&val==='No')v[key.replace(/expires$/,'expiry')]=noExpiry;
+  }
+}
+async function openDraft(file,password,importing=false){
   const data=new Uint8Array(await file.arrayBuffer());
   if(!marker.every((v,i)=>data[i]===v))throw Error();
   const key=await fileKey(password,data.slice(8,24));
   const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(24,36)},key,data.slice(36));
   const obj=JSON.parse(new TextDecoder().decode(decoded));
-  if(![0,1].includes(obj.stage)||!Array.isArray(obj.states)||obj.states.length!==2||!Array.isArray(obj.pages)||obj.pages.length!==2)throw Error();
-  obj.states=obj.states.map((v,i)=>{
-    if(!v||typeof v!=='object'||Array.isArray(v))throw Error();
-    let rows=0;
-    for(const [k,val] of Object.entries(v)){
-      if(!/^[a-zA-Z0-9.]+$/.test(k))throw Error();
-      if(typeof val==='number'&&Number.isInteger(val)&&val>=0){rows+=val;continue;}
-      if(typeof val!=='boolean'&&typeof val!=='string')throw Error();
+  const target=importing?0:stage;
+  const legacy=Array.isArray(obj.states)&&Array.isArray(obj.pages);
+  // Earlier drafts kept both forms. Only extract the requested one.
+  if(!legacy&&obj.stage!==target)throw new Error('wrongForm');
+  const v=legacy?obj.states[target]:obj.answers;
+  const page=legacy?obj.pages[target]:obj.pageIndex;
+  if(!v||typeof v!=='object'||Array.isArray(v))throw Error();
+  let rows=0;
+  for(const [k,val] of Object.entries(v)){
+    if(!/^[a-zA-Z0-9.]+$/.test(k))throw Error();
+    if(typeof val==='number'&&Number.isInteger(val)&&val>=0){rows+=val;continue;}
+    if(typeof val!=='boolean'&&typeof val!=='string')throw Error();
+  }
+  if(rows>10000||!Number.isInteger(page)||page<0)throw Error();
+  if(target===0)upgradeInitial(v);
+  if(importing)return {answers:v};
+  if(page>=questionnaire(v).length)throw Error();
+  // The earlier forecast was a monthly average over a different period.
+  // Never reuse those amounts or counts as three-month totals.
+  let needsTotals=false;
+  if(stage===0&&obj.sepaBasis!=='threeMonthTotals'){
+    for(const k of Object.keys(v)){
+      if(!/^(history|estimate)\.\d+\.\d+(Amount|Count)$/.test(k))continue;
+      if(String(v[k]).trim())needsTotals=true;
+      delete v[k];
     }
-    if(rows>10000||!Number.isInteger(obj.pages[i])||obj.pages[i]<0||obj.pages[i]>=questionnaire(i,v).length)throw Error();
-    return project(i,v);
-  });
-  return obj;
+    if(needsTotals)declarations.forEach((_,i)=>delete v['agree'+i]);
+  }
+  const signature=stage===1&&!legacy?obj.signature||'':'';
+  if(signature&&!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(signature))throw Error();
+  return {answers:project(v),pageIndex:page,signature,needsTotals};
 }
-let saving;
-function showDraftDialog(save){
+let saving,importing;
+function showDraftDialog(save,fromInitial=false){
+  importing=fromInitial;
   if(!crypto.subtle){alert('Encrypted drafts require a browser with Web Crypto support.');return;}
   saving=save;
   $('draftForm').reset();$('draftError').textContent='';
   $('fileLabel').hidden=save;$('file').required=!save;
   $('repeatLabel').hidden=!save;$('repeat').required=save;
   $('pass').minLength=save?12:1;
-  $('modalName').textContent=save?'Save encrypted draft':'Open encrypted draft';
-  $('draftNote').textContent=save?'Both questionnaires will be saved in one file. Use at least 12 characters. A lost passphrase cannot be recovered. Keep this file private.':'Choose an .aml-draft file and enter its passphrase. Opening it replaces both questionnaires in this tab.';
-  $('submitDraft').textContent=save?'Download draft':'Open draft';
+  $('modalName').textContent=save?'Save encrypted draft':importing?'Import from Initial':'Open encrypted draft';
+  $('draftNote').textContent=save?'This file will contain only this questionnaire'+(stage===1?', including any drawn signature':'')+'. Use at least 12 characters. A lost passphrase cannot be recovered. Keep this file private.':importing?'Choose an Initial draft. Only matching company and personal details will be imported.':'Choose an .aml-draft file. Opening it replaces this questionnaire in this tab.';
+  $('submitDraft').textContent=save?'Download draft':importing?'Import':'Open draft';
   $('dialog').showModal();
 }
 $('save').onclick=()=>showDraftDialog(true);
@@ -60,18 +95,25 @@ $('draftForm').onsubmit=async e=>{
     if(saving){
       const a=document.createElement('a');
       a.href=URL.createObjectURL(await encryptDraft(password));
-      a.download='Papaya-'+today()+'.aml-draft';
+      a.download='Papaya-'+(stage?'DDQ':'Initial')+'-'+today()+'.aml-draft';
       document.body.append(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(a.href),60000);
       $('status').textContent='Draft download requested';
     }else{
-      const data=await openDraft($('file').files[0],password);
-      if(dirty&&!confirm('Discard unsaved changes in both questionnaires?'))return;
-      states=data.states;stage=data.stage;pages=data.pages;
-      resetChecks();navigate(pages[stage]);$('status').textContent='Draft opened';
+      const data=await openDraft($('file').files[0],password,importing);
+      if(importing){
+        $('dialog').close();
+        copyInitial(data.answers);
+        return;
+      }
+      if(dirty&&!confirm('Discard unsaved changes in this questionnaire?'))return;
+      if(stage===1)await restoreSignature(data.signature);
+      answers=data.answers;pageIndex=data.pageIndex;
+      resetChecks();navigate(pageIndex);$('status').textContent='Draft opened';
+      if(data.needsTotals)alert('This draft used monthly averages. Please enter the totals for the last and next 3 months as applicable in section 3.3 and reconfirm the declarations. Your original draft is unchanged.');
     }
     dirty=false;$('dialog').close();
-  }catch{
-    $('draftError').textContent=saving?'Unable to save draft. Try another current browser.':'Check your passphrase and draft file. Your current answers are unchanged.';
+  }catch(err){
+    $('draftError').textContent=err.message==='wrongForm'?'This draft belongs to a different questionnaire.':saving?'Unable to save draft. Try another current browser.':'Check your passphrase and draft file. Your current answers are unchanged.';
   }finally{$('submitDraft').disabled=$('cancel').disabled=false;}
 };

@@ -3,40 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Papaya · Correspondent Account Services</title>
-<style>@@css@@</style>
+<style>
+@font-face{font-family:"Aptos Narrow";src:url(data:font/ttf;base64,@@font@@) format("truetype")}
+@@css@@</style>
 </head>
 <body>
-<div id="screen">
-<header><div class="top">
-  <div class="brand"><img id="logo" src="data:image/png;base64,@@logo@@" alt="Papaya"></div>
-  <div class="tools">
-    <span id="status" role="status">Offline · On this device</span>
-    <button id="load"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11H3Z M3 11h18"/></svg>Open draft</button>
-    <button id="save"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Save draft</button>
+<div class="container" id="screen">
+<header>
+  <div class="header">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595.28 83.36" role="img" aria-label="Papaya">
+      <image width="1256" height="173" transform="scale(0.47 0.47)" href="data:image/png;base64,@@logo@@"/>
+      <polygon fill="white" points="497.85 82 595.28 83.36 595.28 0 497.85 82"/>
+    </svg>
   </div>
-</div></header>
-<div class="wrap">
-<div class="heading"><h1>Correspondent Account Services</h1>
-<div id="stages" role="group" aria-label="Questionnaire"></div></div>
-<div class="layout">
-<aside><div class="box">
-  <div id="progress"></div>
-  <nav aria-label="Sections"></nav>
-  <div id="asideFoot"><button id="check">Check all answers</button></div>
+  <div class="tools">
+    <div class="drafts">
+      <button id="load">Open draft</button>
+      <button id="save">Save draft</button>
+      <details id="sections">
+        <summary>Sections</summary>
+        <div class="options">
+          <div id="progress"></div>
+          <nav aria-label="Sections"></nav>
+          <button id="check">Check all answers</button>
+          <p>Save an encrypted draft before closing. Nothing is submitted online.</p>
+        </div>
+      </details>
+    </div>
+    <span id="status" role="status"></span>
+  </div>
+</header>
+<div class="instructions-box">
+  <h2 class="instructions-title">⚠️ Important: Please Read Carefully Before Completing the Questionnaire</h2>
+  <ol class="instructions-list">
+    <li>All fields in the questionnaire must be completed. Questionnaires containing incomplete information will not be accepted for review.</li>
+    <li>Upon completion of all required fields, please click the “Download PDF” button.</li>
+    <li>In the print dialog window, select <span id="orientation">landscape orientation, then choose </span>“Save as PDF” <span id="equivalent">(or the equivalent option in your browser)</span> and save the document to your computer.</li>
+    <li>After saving the file, please provide the completed and duly signed PDF document.</li>
+  </ol>
 </div>
-<p class="privacy">Answers stay in this tab. Save an encrypted draft before closing to continue later. Nothing is submitted online.</p>
-</aside>
-<main id="main" tabindex="-1">
-  <div id="summary"></div>
-  <article>
-    <div id="page"></div>
-    <footer><button id="back">← Back</button><button class="primary" id="next"></button></footer>
-  </article>
-  <p class="meta">Papaya Ltd · C55146 · Malta &nbsp; / &nbsp; Review version 0.1</p>
+<main id="main">
+  <h1 class="title" id="title"></h1>
+  <div id="summary" aria-live="polite"></div>
+  <div id="page"></div>
+  <table class="sign-table">
+    <colgroup><col class="question"><col></colgroup>
+    <tr>
+      <td class="grey_field"><p>Client’s representative:</p><p>Signature</p></td>
+      <td class="signature"></td>
+    </tr>
+  </table>
+  <div class="download"><button id="next" class="pdf-button">Download PDF</button></div>
 </main>
-</div></div>
+<footer class="bank">
+  <p>Papaya Ltd, 31 Sliema road, Gzira, GZR1637, Malta, VAT: MT 2142-6635</p>
+  <p>P. +356 20 155555 &nbsp; | &nbsp; F. +356 20 155511 &nbsp; | &nbsp; E. info@papaya.eu &nbsp; | &nbsp; S. papaya.eu</p>
+  <p>Papaya Ltd is authorized to act as a Financial Institution by the MFSA. Registration number C55146</p>
+</footer>
 <noscript>Enable JavaScript in your browser to fill in this offline questionnaire.</noscript>
 </div>
 <section id="paper"></section>
