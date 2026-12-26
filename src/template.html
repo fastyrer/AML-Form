@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Papaya · Correspondent Account Services</title>
+<style>@@css@@</style>
+</head>
+<body>
+<div id="screen">
+<header><div class="top">
+  <div class="brand"><img id="logo" src="data:image/png;base64,@@logo@@" alt="Papaya"></div>
+  <div class="tools">
+    <span id="status" role="status">Offline · On this device</span>
+    <button id="load"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11H3Z M3 11h18"/></svg>Open draft</button>
+    <button id="save"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Save draft</button>
+  </div>
+</div></header>
+<div class="wrap">
+<div class="heading"><h1>Correspondent Account Services</h1>
+<div id="stages" role="group" aria-label="Questionnaire"></div></div>
+<div class="layout">
+<aside><div class="box">
+  <div id="progress"></div>
+  <nav aria-label="Sections"></nav>
+  <div id="asideFoot"><button id="check">Check all answers</button></div>
+</div>
+<p class="privacy">Answers stay in this tab. Save an encrypted draft before closing to continue later. Nothing is submitted online.</p>
+</aside>
+<main id="main" tabindex="-1">
+  <div id="summary"></div>
+  <article>
+    <div id="page"></div>
+    <footer><button id="back">← Back</button><button class="primary" id="next"></button></footer>
+  </article>
+  <p class="meta">Papaya Ltd · C55146 · Malta &nbsp; / &nbsp; Review version 0.1</p>
+</main>
+</div></div>
+<noscript>Enable JavaScript in your browser to fill in this offline questionnaire.</noscript>
+</div>
+<section id="paper"></section>
+<dialog id="dialog" aria-labelledby="modalName">
+  <form id="draftForm">
+    <h2 id="modalName"></h2><p id="draftNote"></p>
+    <label id="fileLabel">Draft file<input id="file" type="file" accept=".aml-draft"></label>
+    <label>Passphrase<input id="pass" type="password" required autocomplete="off"></label>
+    <label id="repeatLabel">Repeat passphrase<input id="repeat" type="password" autocomplete="off"></label>
+    <p id="draftError" role="alert"></p>
+    <footer><button type="button" id="cancel">Cancel</button><button class="primary" id="submitDraft"></button></footer>
+  </form>
+</dialog>
+<script>@@script@@</script>
+</body></html>
