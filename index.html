@@ -41,20 +41,33 @@ th {text-align:left}
 .calc {font-variant-numeric:tabular-nums}
 .matrix th,.matrix td {text-align:center}
 .matrix .grey_field {text-align:left}
+.matrix .risk-segment {font-style:normal;font-weight:bold}
+.matrix .risk-share {font-variant-numeric:tabular-nums;background:#f4f8f9}
+.matrix .risk-share p {margin-inline:2px}
+.due .matrix .answer input {text-align:center}
+.due .matrix .error {margin-inline:3px}
+.country-name,.country-percent {display:grid;align-items:stretch;height:100%}
+.country-name {grid-template-columns:auto minmax(0,1fr)}
+.country-name label,.country-percent span {align-self:center;padding:3px 10px}
+.country-percent {grid-template-columns:minmax(0,1fr) auto}
+.country-percent input:not([type=checkbox]) {text-align:right;padding-right:0}
+.country-percent span {padding-left:5px}
+@media screen and (max-width:680px){
+  .country-name {grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .country-name label {padding:4px 5px 0}
+}
 .segment {background:#d4eeee;color:#133f40;text-align:center;font-weight:bold;break-after:avoid}
+.group-notice {background:#e8feff;text-align:center;break-after:avoid}
+.group-notice p {padding:15px 0}
+.follow-up {font-style:italic;text-align:right}
+.section-description {font-weight:normal}
+.paired {break-after:avoid}
+#f-financialDetails::placeholder {color:#686868;opacity:1}
 .segment th {text-align:center}
 .segment p {padding:3px 0}
 #page table {margin-bottom:0}
 .sign-table {margin-top:-2px}
-body:not(.due) .signature {height:25mm}
-.pad {position:relative}
-#signature {display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
-#signHint {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:#536969}
-#clearSignature {padding:6px 12px;font-size:16px}
-#clearSignature:disabled {background:transparent;color:#626868;text-decoration:none}
-.sign-table .sign-info {font-size:.82em; color:#405d62}
-.signature img {display:block;width:100%;max-height:30mm;object-fit:contain}
-
+.signature {height:25mm}
 .optional {font-size:.82em; font-style:italic}
 .rowhead {text-align:center; background:#07b2bb; font-weight:bold; color:#fff}
 .rowhead button {float:right; margin:0 10px; text-decoration:underline; color:#102f32}
@@ -87,9 +100,15 @@ td input:not([type=checkbox]),td textarea,td select {
   border:none; border-radius:0; padding:0 10px; margin:0; box-sizing:border-box; min-width:0;
 }
 td select {padding:3px 10px}
+.wrapped-choice {position:relative;display:flex;align-items:center;min-height:34px}
+.wrapped-choice span {padding:3px 24px 3px 10px;overflow-wrap:anywhere}
+.wrapped-choice::after {content:"";position:absolute;right:6px;top:calc(50% - 5px);width:5px;height:5px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.wrapped-choice select {position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.wrapped-choice:focus-within {outline:2px solid #147a80;outline-offset:-2px}
 .cell-editor :is(input,textarea,select) {min-height:34px; align-self:stretch}
 td input:not([type=checkbox]),td textarea {line-height:27.2px}
 td textarea {resize:vertical; field-sizing:content}
+.due td textarea {field-sizing:fixed; overflow-wrap:anywhere; overflow:hidden; resize:none}
 td:focus-within {box-shadow:inset 0 0 0 2px #147a80}
 td :focus-visible {outline-offset:-2px}
 .tick {display:block; cursor:pointer}
@@ -135,7 +154,7 @@ dialog button {font-size:16px}
   td,th,.due td,.due th {font-size:17px}
   td p,th p {margin:4px 5px}
   td input:not([type=checkbox]),td textarea,td select {padding:3px 5px}
-  .cell-editor :is(input,textarea,select) {min-height:44px}
+  .cell-editor :is(input,textarea,select),.wrapped-choice {min-height:44px}
   .cell-editor .error {margin-inline:4px}
   .matrix th {font-size:15px}
   .row-button,.pdf-button {padding:12px 18px;font-size:16px}
@@ -161,8 +180,11 @@ dialog button {font-size:16px}
   .rowhead {color:black}
   tr {break-inside:avoid}
   tr.long {break-inside:auto}
+  /* Keep each risk table together, including its calculated rows. */
+  .due #paper tr.matrix:has(+ tr.matrix > td.answer),
+  .due #paper tr.matrix:has(+ tr.matrix > td.risk-share) {break-after:avoid}
+  #paper .country-row td:last-child {text-align:right}
   .section,.subsection,.rowhead,.matrix:has(th),.title {break-after:avoid}
-  .signature {height:42pt; vertical-align:bottom}
   .draftMark {color:#982a10; font-weight:bold; font-size:13pt}
 }
 </style>
@@ -298,28 +320,19 @@ function questionnaire(v) {
   }
   function attachment(k,l) {
     field(k,l,['Attached separately','Previously provided','Not available'],wide);
-    if(v[k]) field(k+'Ref',v[k]==='Not available'?'Reason and expected availability':'File name or previous submission reference','text',wide);
+    if(v[k]==='Not available')field(k+'Ref','Reason and expected availability','text',wide);
   }
   const context = {section,field,ask,yes,heading,detail,note,calc,repeat,wide,v,other,getList:()=>list,attachment,explain,opt};
   const dd = stage===1;
-  section('Company details',dd?'Verify the company details against the initial submission.':'Enter the legal details of the company applying for a correspondent account.');
-  if(dd) {
-    list.push({kind:'import'});
-    field('initialRef','Initial submission date or reference','text',wide);
-    explain('changed',"Has any information provided in the Initial Questionnaire changed since its submission?");
-  } else ask('existing',"Are you currently a client of Papaya?");
+  section('Company details','Enter the legal details of the company applying for a correspondent account.');
+  if(!dd)ask('existing',"Are you currently a client of Papaya?");
   field('legal',"Full legal name of the Company:",'text',wide);
   field('trade',dd?'Trading Name of the Company (if different):':"Trading Name of the Company (if applicable):",'text',opt);
-  field('country',"Country of registration:");
-  field('status',"Current status of the Company:",statuses,wide);
-  other('status');
   field('reg',"Registration Number:");
   field('regDate',"Date of registration (DD/MM/YYYY):",'past');
-  ask('hasLei',"Does the Company have a Legal Entity Identifier (LEI)?");
-  if(yes('hasLei')) field('lei',"LEI (Legal Entity Identifier) number:",'lei',wide);
-  detail('model',dd?"Description of the business model, including the role of the Correspondent Account Services product in the overall business model:":"Description of the business model, including the role of the Correspondent Account Services product in the overall business model.");
+  field('country',"Country of registration:");
   formQuestions(context);
-  section('Review & sign','Check your answers before confirming each statement. '+(dd?'Sign below or sign the exported PDF.':'Sign the exported PDF.'));
+  section('Review & sign','Check your answers before confirming each statement. Sign the exported PDF.');
   note('Use Save as PDF in the print dialog. Check every page and send the signed file and any attachments through the channel agreed with Papaya. This form does not upload documents.',false);
   note('By submitting this Questionnaire, the Company and its Authorised Representative confirm the following:');
   declarations.forEach((text,i)=>{
@@ -331,10 +344,34 @@ function questionnaire(v) {
 }
 
 const numberFormat = new Intl.NumberFormat('en-GB',{maximumFractionDigits:2});
-const fmt = n => Number.isFinite(n) ? numberFormat.format(n) : '—';
+const fmt = n => Number.isFinite(n) ? numberFormat.format(n).replaceAll(',',' ') : '—';
 const ratio = (a,b) => !Number.isFinite(a)||!Number.isFinite(b)?'—':b===0?'N/A':fmt(100*a/b)+'%';
 const numeric = s => /^\d+(?:[.,]\d+)?$/.test(s) ? Number(String(s).replace(',','.')) : NaN;
 const sides=['Incoming','Outgoing'];
+
+// Store ungrouped digits. Display separators without rounding entered decimals or dropping trailing zeros.
+const groupedField=f=>stage===1&&/^(current|future)\./.test(f.key)&&['integer','amount'].includes(f.type);
+const groupDigits=value=>String(value).replace(/^\d+/,whole=>whole.replace(/\B(?=(\d{3})+(?!\d))/g,' '));
+function displayValue(f){
+  const raw=current()[f.key]??'';
+  return groupedField(f)?groupDigits(raw):raw;
+}
+
+function readGroupedInput(el){
+  const ungroup=text=>text.replace(/[ \u00a0\u202f]/g,'');
+  const raw=ungroup(el.value);
+  const formatted=groupDigits(raw);
+  if(el.value!==formatted){
+    let remaining=ungroup(el.value.slice(0,el.selectionStart)).length;
+    let caret=0;
+    while(remaining>0&&caret<formatted.length){
+      if(formatted[caret++]!==' ')remaining--;
+    }
+    el.value=formatted;
+    el.setSelectionRange(caret,caret);
+  }
+  return raw;
+}
 
 const stage=0;
 const formTitle='Initial Questionnaire for the potential Correspondent Account Services product';
@@ -342,6 +379,11 @@ const chapters=['General Information About the Company','','','Licences / Author
 
 function formQuestions(context){
   const {section,field,ask,yes,heading,detail,note,repeat,wide,v,other,getList}=context;
+  ask('hasLei',"Does the Company have a Legal Entity Identifier (LEI)?");
+  if(yes('hasLei'))field('lei',"LEI (Legal Entity Identifier) number:",'lei',wide);
+  field('status',"Current status of the Company:",statuses,wide);
+  other('status');
+  detail('model','Description of the business model, including the role of the Correspondent Account Services product in the overall business model.');
   field('email','E-mail address:','email');
   field('phone','Company phone number:','tel');
   field('web','Website (URL):','url');
@@ -461,19 +503,19 @@ function optionText(f,value){
   const options={
     fi:['The Company IS a financial institution','The Company is NOT a financial institution'],
     fiType:['Credit Institution (CI)','Payment Institution (PI)','Electronic Money Institution (EMI)','Crypto-Asset Service Provider (CASP)','Corporate Sevice Provide (CSP), including Trust and Fiduciaries','Brokerage Company (BC)','Loan Institution (LI)','Investment Firm (IF)','Asset Management Company (AMC)','Other'],
-    us:['The Company IS a U.S. Person for tax purposes (requires W-9)','The Company is NOT a U.S. Person for tax purposes'],
+    us:['The Company is NOT a U.S. Person for tax purposes','The Company IS a U.S. Person for tax purposes (requires W-9)'],
     crs:['Reporting FI','Non-reporting FI','Active NFE','Passive NFE → Controlling Persons must be listed below'],
     inspection:['Ongoing examination','Examination completed; report pending','Examination completed; report received'],
-    group:['Yes — please provide details below.','No'],
-    subs:['The Company has the following subsidiaries:','The Company has no subsidiaries'],
-    branches:['The Company has the following:','The Company has no branches or representative offices'],
-    control:['Yes — please specify:','No such entities'],
+    group:['No','Yes — please provide details below.'],
+    enforceparentcompany:['Yes','No','No applicable'],
+    enforceothergroupmembers:['Yes','No','No applicable','Other'],
+    subs:['The Company has no subsidiaries','The Company has the following subsidiaries:'],
+    branches:['The Company has no branches or representative offices','The Company has the following:'],
+    control:['No such entities','Yes — please specify:'],
     committee:['Yes. Please provide details of all AML Committee members','No'],
     pep:['Yes. Please provide details:','No'],
-    groupChart:['Yes','Previously provided','No'],
     chart:['Ownership chart attached','Previously provided','Ownership chart not attached'],
-    auditReport:['Yes','Previously provided','No'],
-    financial:['Finansial statement / balance sheet attached','Previously provided','Finansial statement / balance sheet not attached'],
+    financial:['Finansial statement / balance sheet attached','Finansial statement / balance sheet not attached','Previously provided','Other'],
     'officer.cv':['Yes','Previously provided','No']
   };
   if(stage===1)options.ubo=['The Company has UBOs — please list below:','The Company has no UBOs under the 25% rule (explain control structure and provide the full ownership chain as a separate document)'];
@@ -488,25 +530,31 @@ function optionText(f,value){
 }
 function fieldLabel(f){
   const text=f.key==='completed'?'Questionnaire Completion Date:':f.label;
-  return esc(text)+(/[?:.]$/.test(text)?'':':')+(f.optional&&!/if applicable|if different/i.test(text)?'<span class="optional"> (optional)</span>':'');
+  return esc(text)+(/[?:.]$/.test(text)?'':':')+(f.optional&&!f.hideOptional&&!/if applicable|if different/i.test(text)?'<span class="optional"> (optional)</span>':'');
 }
 function editor(f,accessibleLabel){
-  const key=esc(f.key), value=current()[f.key]??'';
+  const key=esc(f.key), value=displayValue(f);
   const id='f-'+key;
   const err=(checking||touched.has(f.key)||f.type==='message')?validate(f,current()):'';
   const attrs=' id="'+id+'" data-key="'+key+'"'+(f.optional?'':' required')+
+    (groupedField(f)?' data-grouped':'')+
     (accessibleLabel?' aria-label="'+esc(accessibleLabel)+'"':'')+
+    (f.placeholder?' placeholder="'+esc(f.placeholder)+'"':'')+
     ' aria-describedby="e-'+key+'" aria-invalid="'+!!err+'"';
   let input;
   if(f.type==='message')input='<span tabindex="-1" id="'+id+'"></span>';
   else if(f.type==='check')input='<p><label class="tick"><input type="checkbox"'+attrs+(value===true?' checked':'')+'>'+esc(f.label)+'</label></p>';
   else if(Array.isArray(f.type)){
-    const prompt=f.addressHeading||f.key==='fi'?'Choose from the list':'Choose your answer';
+    const prompt=f.prompt||(f.addressHeading||f.key==='fi'?'Choose from the list':'Choose your answer');
     // A native select only emits input on a changed selection. Keep Other selectable again.
     const reselect=f.addressHeading&&value==='Other';
     input='<select'+attrs+'><option value="">'+prompt+'</option>'+
       f.type.map(s=>'<option value="'+esc(s)+'" '+(s===value&&!reselect?'selected':'')+'>'+esc(optionText(f,s))+'</option>').join('')+
       (reselect?'<option hidden selected value="Other">Other</option>':'')+'</select>';
+    if(stage===1&&value&&(f.wrap||['group','subs','branches','control','tax.0.reason','us','crs'].includes(f.key))){
+      // Native selects truncate long choices. Keep the native control over its wrapping label.
+      input='<div class="wrapped-choice"><span aria-hidden="true">'+esc(optionText(f,value))+'</span>'+input+'</div>';
+    }
   }else if(f.type==='area'){
     const hint=f.personFormat?' placeholder="'+personExample(f.personFormat)+'"':'';
     input='<textarea maxlength="16000" rows="1"'+hint+attrs+'>'+esc(value)+'</textarea>';
@@ -523,7 +571,8 @@ function editor(f,accessibleLabel){
   return '<div class="cell-editor">'+input+error+'</div>';
 }
 function printedValue(f){
-  let value=current()[f.key];
+  let value=displayValue(f);
+  if(!value&&f.optional&&f.printBlank)return '<p class="printed"></p>';
   if(Array.isArray(f.type)&&value)value=optionText(f,value);
   if(f.type==='check')value=value===true?'Yes':f.optional?'No':'Not confirmed';
   if(['date','past'].includes(f.type)&&value&&value!==noExpiry)value=value.split('-').reverse().join('/');
@@ -533,14 +582,25 @@ function fullRow(content,cls='',tag='td'){
   return '<tr class="'+cls+'"><'+tag+' colspan="7"><p>'+content+'</p></'+tag+'></tr>';
 }
 function questionRow(f,print){
-  if(print&&(f.type==='message'||(!current()[f.key]&&f.optional&&f.type!=='check')))return '';
+  if(print&&(f.screenOnly||f.type==='message'||(!current()[f.key]&&f.optional&&!f.printBlank&&f.type!=='check')))return '';
   const label=fieldLabel(f);
   if(!print && ['check','message'].includes(f.type))return '<tr><td colspan="7">'+editor(f)+'</td></tr>';
   if(print&&f.type==='check')return fullRow('<b>'+(current()[f.key]?'☑':'☐')+'</b>&nbsp; '+esc(f.label));
   const title=print?label:'<label for="f-'+esc(f.key)+'">'+label+'</label>';
   const cls=Array.isArray(f.type)?'td_select':'answer';
-  return '<tr'+(print&&String(current()[f.key]).length>260?' class="long"':'')+'><td class="grey_field"><p>'+title+
+  const labelClass=f.followUp?'follow-up':'grey_field';
+  return '<tr'+(print&&String(current()[f.key]).length>260?' class="long"':'')+'><td class="'+labelClass+'"><p>'+title+
     '</p></td><td colspan="6" class="'+cls+'">'+(print?printedValue(f):editor(f))+'</td></tr>';
+}
+function countryRow(country,share,print){
+  if(print&&country.optional)return '';
+  if(print)return '<tr class="country-row"><td>'+printedValue(country)+'</td><td colspan="6"><p>'+
+    (current()[share.key]?esc(current()[share.key])+'%':'Unanswered')+'</p></td></tr>';
+  const context=country.countryRow;
+  return '<tr class="country-row"><td class="answer"><div class="country-name">'+
+    '<label for="f-'+esc(country.key)+'">Country name:</label>'+editor(country,context+' name')+
+    '</div></td><td class="answer" colspan="6"><div class="country-percent">'+
+    editor(share,context+' '+share.label)+'<span aria-hidden="true">%</span></div></td></tr>';
 }
 function matrixRow(label,columns,print){
   const span=6/columns.length;
@@ -550,33 +610,19 @@ function matrixRow(label,columns,print){
   });
   return '<tr class="matrix"><td class="grey_field"><p>'+esc(label)+'</p></td>'+cells.join('')+'</tr>';
 }
-// Pivot the separate risk-tier answers into the original low / medium / high columns.
-function paymentMatrix(groups,print,calculation){
-  let html='';
-  for(const rail of ['All','SEPA']){
-    const columns=groups.filter(g=>g.rail===rail);
-    if(!columns.length)continue;
-    html+=fullRow(esc(columns[0].instructions),'note');
-    html+=matrixRow(columns[0].segment+' · '+rail+' Transactions',columns.map(c=>({text:c.risk})),print);
-    columns[0].rows.forEach((f,i)=>{
-      html+=matrixRow(f.label,columns.map(c=>({field:c.rows[i],context:c.segment+' '+c.risk+' '+rail})),print);
-    });
-    for(const c of columns)html+=calculation(c.calc,c.risk+' · ');
-  }
-  return html;
-}
 function tableHTML(print=false){
   let html='<table><colgroup><col class="question"><col span="6"></colgroup>';
   let chapter=0,sub=0;
-  function heading(label){
-    return fullRow(chapter+'.'+(++sub)+' &nbsp; '+esc(label),'subsection','th');
+  function heading(label,description){
+    const suffix=description?' <span class="section-description">'+esc(description)+'</span>':'';
+    return fullRow(chapter+'.'+(++sub)+' &nbsp; '+esc(label)+suffix,'subsection','th');
   }
   for(const [index,s] of sections.entries()){
     html+='<tbody data-section="'+index+'"'+(print?'':' tabindex="-1"')+'>';
     const list=s.list.slice();
-    function calculation(item,prefix=''){
+    function calculation(item){
       const id=index+'-'+s.list.indexOf(item);
-      return fullRow(esc(prefix)+'<span data-calc="'+id+'">'+esc(item.label)+'</span>','calc');
+      return fullRow('<span data-calc="'+id+'">'+esc(item.label)+'</span>','calc');
     }
     if(index===0&&!stage)html+=questionRow(list.shift(),print);
     const title=chapters[index];
@@ -584,16 +630,10 @@ function tableHTML(print=false){
       sub=0;
       html+=fullRow((++chapter)+' &nbsp; '+esc(title.toUpperCase()),'section','th');
     }
-    if(index===0){
-      html+=heading('Basic Company Details');
-      const order=['legal','trade','reg','regDate','country','hasLei','lei','status','statusOther','model'];
-      for(const key of order){
-        const pos=list.findIndex(f=>f.key===key);
-        if(pos>=0)html+=questionRow(list.splice(pos,1)[0],print);
-      }
-    }else if(s.name==='SEPA summary')html+=heading('SEPA Transactions');
+    if(index===0)html+=heading('Basic Company Details');
+    else if(s.name==='SEPA summary')html+=heading('SEPA Transactions');
     if(s.name==='Review & sign'&&!print)html+=fullRow(esc(s.intro),'note');
-    if(['Forecast','Actual activity'].includes(s.name))html+=heading(s.name==='Forecast'?'Client Base and Activity Forecast':'Client Base');
+    if(s.name==='Actual activity')html+=heading('Client Base');
     for(let i=0;i<list.length;i++){
       const f=list[i],label=esc(f.label),key=esc(f.key);
       if(f.addressHeading){
@@ -601,6 +641,18 @@ function tableHTML(print=false){
         const left=print?caption:'<label for="f-'+key+'">'+caption+'</label>';
         html+='<tr class="subsection"><th><p>'+left+'</p></th><td class="td_select" colspan="6">'+(print?printedValue(f):editor(f))+'</td></tr>';
         if(!print||current()[f.key]==='Other')html+='<tr class="note" data-other="'+key+'"'+(current()[f.key]==='Other'?'':' hidden')+'><td colspan="7"><p>Other - please specify:</p></td></tr>';
+        continue;
+      }
+      if(f.paired){
+        const reason=list[++i];
+        const prompt=print?label:'<label for="f-'+key+'">'+label+'</label>';
+        html+='<tr class="paired"><td class="grey_field" rowspan="2"><p>'+prompt+'</p></td>'+
+          '<td class="td_select" colspan="6">'+(print?printedValue(f):editor(f))+'</td></tr>'+
+          '<tr><td class="answer" colspan="6">'+(print?printedValue(reason):editor(reason,reason.label))+'</td></tr>';
+        continue;
+      }
+      if(f.layout?.segment===true){
+        html+=fullRow(label,'segment','th');
         continue;
       }
       if(f.layout?.sepaPart){
@@ -614,54 +666,66 @@ function tableHTML(print=false){
         for(const direction of sides)html+=matrixRow(direction+' SEPA transactions:',[list[++i],list[++i]].map(field=>({field,context:f.layout.segment+' '+f.label})),print);
         continue;
       }
-      if(f.layout?.rail){
-        const groups=[];
-        while(list[i]?.layout?.rail){
-          const layout=list[i++].layout;
-          const rows=[];
-          while(list[i]?.kind==='field')rows.push(list[i++]);
-          groups.push({...layout,rows,calc:list[i++]});
+      if(f.countryRow){
+        html+=countryRow(f,list[++i],print);
+        continue;
+      }
+      if(f.layout?.tiers){
+        const {tiers,instructions,rows,railName}=f.layout;
+        html+='<tr class="matrix"><td rowspan="2" class="grey_field"><p><i>'+esc(instructions)+'</i></p></td>'+
+          '<th class="risk-segment" colspan="6"><p>'+label+'</p></th></tr>'+
+          '<tr class="matrix">'+tiers.map(tier=>'<th colspan="2"><p>'+esc(tier.toLowerCase())+' risk</p></th>').join('')+'</tr>';
+        for(const calculatedLabel of rows){
+          if(!calculatedLabel){
+            const columns=tiers.map(tier=>({field:list[++i],context:[f.label,tier+' risk',railName].filter(Boolean).join(' ')}));
+            html+=matrixRow(columns[0].field.label,columns,print);
+            continue;
+          }
+          html+='<tr class="matrix"><td class="grey_field"><p>'+esc(calculatedLabel)+'</p></td>';
+          for(const tier of tiers){
+            const item=list[++i];
+            html+='<td colspan="2" class="risk-share"><p data-calc="'+index+'-'+i+'">'+esc(item.label)+'</p></td>';
+          }
+          html+='</tr>';
         }
-        html+=paymentMatrix(groups,print,calculation);
-        i--;
         continue;
       }
       switch(f.kind){
         case 'field':html+=questionRow(f,print);break;
         case 'heading':
           if(f.label==='DECLARATION')html+=fullRow((++chapter)+' &nbsp; DECLARATION','section','th');
-          else if(f.layout?.child)html+=fullRow(chapter+'.'+sub+'.'+f.layout.child+' &nbsp; '+label,'subsection','th');
+          else if(f.layout?.child)html+=fullRow(chapter+'.'+sub+'.'+f.layout.child+' &nbsp; '+label,f.layout.group?'subsection group-heading':'subsection','th');
           else {
             if(f.layout?.sub)sub=f.layout.sub-1;
-            html+=heading(f.label);
+            html+=heading(f.label,f.layout?.description);
           }
+          break;
+        case 'groupNotice':html+=fullRow(label,'group-notice');break;
+        case 'inactive':
+          html+='<tr><td class="grey_field"><p>'+label+'</p></td><td colspan="6"><p>'+esc(f.value)+'</p></td></tr>';
           break;
         case 'note':if(!print||f.print)html+=fullRow(label,'note');break;
         case 'calc':html+=calculation(f);break;
         case 'record':{
+          if(stage===1&&f.count===1&&['directors','signers','ubos','holders'].includes(key))break;
           const removeLabel=f.index===f.count-1?({ubos:'Remove last UBO',directors:'Remove last director'}[key]||'Remove'):'Remove';
           const remove=!print&&f.count>f.min?'<button data-remove="'+key+'" data-index="'+f.index+'">'+removeLabel+'</button>':'';
           html+=fullRow(label+remove,'rowhead','th');
           break;
         }
         case 'add':{
-          const addLabel={ubos:'Add another UBO',directors:'Add another director',permits:'Add another licence / authorisation / regulatory registration (if applicable).'}[key]||'Add new '+label.toLowerCase();
+          const addLabel={ubos:'Add another UBO',directors:'Add another director',permits:'Add another licence / authorisation / regulatory registration (if applicable).'}[key]||'Add new '+(f.inline?label:label.toLowerCase());
           const remove=f.inline&&f.count>f.min?'<button class="row-button" data-remove="'+key+'" data-index="'+(f.count-1)+'">Remove last '+label+'</button>':'';
           if(!print)html+=fullRow('<button class="row-button" data-add="'+key+'">'+addLabel+'</button>'+remove,'actions');
           break;
         }
-        case 'import':if(!print)html+=fullRow('<button class="row-button" id="importInitial">Import matching answers from an Initial draft</button>','actions');break;
       }
     }
     html+='</tbody>';
   }
-  if(print){
-    const label='Client’s representative:'+(stage===0?' Signature':'');
-    html+='<tbody><tr><td class="grey_field"><p>'+label+'</p></td><td class="signature" colspan="6">'+(stage===1?printedSignature():'')+'</td></tr></tbody>';
-  }
+  if(print)html+='<tbody><tr><td class="grey_field"><p>Client’s representative: Signature</p></td><td class="signature" colspan="6"></td></tr></tbody>';
   return html+'</table>';
 }
-
 
 const $ = id=>document.getElementById(id);
 const esc = value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -704,7 +768,8 @@ function validate(f,v){
     case 'currency':if(!/^[a-z]{3}$/i.test(s))return 'Enter a three-letter currency code.';break;
     case 'integer':if(!/^\d{1,15}$/.test(s))return 'Enter a non-negative whole number (up to 15 digits).';break;
     case 'percent':case 'amount':
-      if(!/^\d{1,13}([.,]\d{1,2})?$/.test(raw))return 'Enter a non-negative number with up to 2 decimals and no thousands separators.';
+      if(!/^\d{1,13}([.,]\d{1,2})?$/.test(raw))return groupedField(f)?
+        'Enter a non-negative number with up to 13 digits and 2 decimals.':'Enter a non-negative number with up to 2 decimals and no thousands separators.';
       if(f.type==='percent'&&numeric(raw)>100)return 'Percentage must be between 0 and 100.';
       break;
     case 'month':
@@ -754,13 +819,10 @@ function changed(){
 }
 function resetChecks(){checking=false;touched.clear();}
 function edit(key,value){
-  const signed=stage===1&&hasSignature;
-  if(signed)clearSignature();
   current()[key]=value;
   if(!key.startsWith('agree')&&pageIndex!==sections.length-1)
     declarations.forEach((_,i)=>delete current()['agree'+i]);
   changed();
-  if(signed)$('status').textContent='Answers changed. Please sign again.';
 }
 function renderNav(){
   document.body.classList.toggle('due',stage===1);
@@ -777,9 +839,25 @@ function renderNav(){
   const errors=issues.flat().length;
   $('summary').innerHTML=!checking?'':errors?'<strong>'+errors+' answer'+(errors===1?' needs':'s need')+' attention</strong><div>'+issues.map((arr,i)=>arr.length?'<button class="link" data-jump="'+i+'">'+sections[i].name+' ('+arr.length+')</button>':'').join('')+'</div>':'All active fields pass the form checks. Review the content before signing.';
 }
+// Measure without the grid's stretch so a shorter answer can shrink the row again.
+function fitAnswers(controls){
+  for(const el of controls){
+    el.style.minHeight='';
+    el.style.alignSelf='start';
+  }
+  const heights=controls.map(el=>el.scrollHeight);
+  controls.forEach((el,i)=>{
+    el.style.minHeight=heights[i]+'px';
+    el.style.alignSelf='';
+  });
+}
+function fitAllAnswers(){
+  if(stage===1)fitAnswers([...$('page').querySelectorAll('textarea')]);
+}
 function draw(focusKey){
   update();renderNav();
   $('page').innerHTML=tableHTML();
+  fitAllAnswers();
   if(focusKey)$('f-'+focusKey)?.focus({preventScroll:true});
 }
 function navigate(i,firstError=false){
@@ -818,7 +896,7 @@ function inputChanged(e){
     target.focus({preventScroll:true});
     return;
   }
-  const value=el.type==='checkbox'?el.checked:el.value;
+  const value=el.type==='checkbox'?el.checked:el.hasAttribute('data-grouped')?readGroupedInput(el):el.value;
   if(el.tagName==='SELECT'||el.type==='checkbox'||k.endsWith('.clients')){
     // Only an explicit menu action resets a block. Editing a copied field keeps its siblings.
     if(stage===0&&addressTargets.includes(k)&&value==='Other'){
@@ -845,6 +923,18 @@ function inputChanged(e){
       return;
     }
   }
+  if(stage===1&&k==='holders.0.fromUBO'&&value==='Yes'&&canCopyUBO(current())){
+    const changes=shareholderChanges(current());
+    if(Object.keys(changes).some(key=>current()[key])&&!confirm('Replace existing shareholder details with the corresponding UBO details?')){
+      el.value=current()[k]??'';
+      return;
+    }
+    Object.assign(current(),changes);
+  }
+  if(stage===1&&current()['holders.0.fromUBO']==='Yes'&&value!==current()[k]&&
+      ownerDetails.some(part=>k==='holders.0.'+part||k==='ubos.0.'+part)){
+    current()['holders.0.fromUBO']='No';
+  }
   const destination=addressTargets.find(target=>k.startsWith(target+'.'));
   if(stage===0&&destination&&value!==current()[k])current()[destination]='Other';
   edit(k,value);
@@ -862,8 +952,11 @@ function inputChanged(e){
     if(pos!=null)$('f-'+k)?.setSelectionRange(pos,pos);
     return;
   }
+  if(stage===1&&el.tagName==='TEXTAREA')fitAnswers([el]);
   renderNav();
   for(const f of next)if(f.kind==='field'){
+    if(f.countryRow||f.countryShare)$('f-'+f.key).required=!f.optional;
+    if(f.key==='holders.0.fromUBO')$('f-'+f.key).value=current()[f.key]??'';
     if(f.key!==k && (f.addressHeading||f.addressPart)){
       const control=$('f-'+f.key), linked=current()[f.key]??'';
       if(control.value!==linked){
@@ -887,6 +980,14 @@ function inputChanged(e){
     }
   });
 }
+// Backspace and Delete next to a generated space should remove a digit on the same keystroke.
+$('page').addEventListener('beforeinput',e=>{
+  const el=e.target;
+  if(!el.hasAttribute('data-grouped')||el.selectionStart!==el.selectionEnd)return;
+  const pos=el.selectionStart;
+  if(e.inputType==='deleteContentBackward'&&el.value[pos-1]===' ')el.setSelectionRange(pos-1,pos-1);
+  if(e.inputType==='deleteContentForward'&&el.value[pos]===' ')el.setSelectionRange(pos+1,pos+1);
+});
 $('page').addEventListener('input',inputChanged);
 $('page').addEventListener('focusout',e=>{
   const k=e.target.dataset.key;
@@ -915,7 +1016,6 @@ $('screen').addEventListener('click',e=>{
   const d=b.dataset;
   if(d.page!=null)navigate(Number(d.page));
   if(d.jump!=null)navigate(Number(d.jump),true);
-  if(b.id==='importInitial'&&stage===1)showDraftDialog(false,true);
   if(d.add||d.remove){
     const item=activeList().find(f=>f.kind==='add'&&f.key===(d.add||d.remove));
     if(d.remove)return removeRecord(item,Number(d.index));
@@ -956,6 +1056,10 @@ window.addEventListener('beforeunload',event=>{
   if(dirty){event.preventDefault();event.returnValue='';}
 });
 draw();
+if(stage===1){
+  window.addEventListener('resize',fitAllAnswers);
+  document.fonts.ready.then(fitAllAnswers);
+}
 
 // Password and plaintext remain in memory. The file contains a version, salt, IV and ciphertext.
 const utf8=new TextEncoder();
@@ -970,7 +1074,7 @@ async function encryptDraft(password){
   const salt=randomBytes(16),iv=randomBytes(12);
   const draft={stage,answers,pageIndex};
   if(stage===0)draft.sepaBasis='threeMonthTotals';
-  else draft.signature=signatureData();
+  else draft.ddqVersion=4;
   const bytes=utf8.encode(JSON.stringify(draft));
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},await fileKey(password,salt),bytes);
   return new Blob([marker,salt,iv,encrypted],{type:'application/octet-stream'});
@@ -988,18 +1092,17 @@ function upgradeInitial(v){
     if(/^permits\.\d+\.expires$/.test(key)&&val==='No')v[key.replace(/expires$/,'expiry')]=noExpiry;
   }
 }
-async function openDraft(file,password,importing=false){
+async function openDraft(file,password){
   const data=new Uint8Array(await file.arrayBuffer());
   if(!marker.every((v,i)=>data[i]===v))throw Error();
   const key=await fileKey(password,data.slice(8,24));
   const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(24,36)},key,data.slice(36));
   const obj=JSON.parse(new TextDecoder().decode(decoded));
-  const target=importing?0:stage;
   const legacy=Array.isArray(obj.states)&&Array.isArray(obj.pages);
   // Earlier drafts kept both forms. Only extract the requested one.
-  if(!legacy&&obj.stage!==target)throw new Error('wrongForm');
-  const v=legacy?obj.states[target]:obj.answers;
-  const page=legacy?obj.pages[target]:obj.pageIndex;
+  if(!legacy&&obj.stage!==stage)throw new Error('wrongForm');
+  const v=legacy?obj.states[stage]:obj.answers;
+  const page=legacy?obj.pages[stage]:obj.pageIndex;
   if(!v||typeof v!=='object'||Array.isArray(v))throw Error();
   let rows=0;
   for(const [k,val] of Object.entries(v)){
@@ -1008,8 +1111,22 @@ async function openDraft(file,password,importing=false){
     if(typeof val!=='boolean'&&typeof val!=='string')throw Error();
   }
   if(rows>10000||!Number.isInteger(page)||page<0)throw Error();
-  if(target===0)upgradeInitial(v);
-  if(importing)return {answers:v};
+  const previousDDQ=stage===1&&(obj.ddqVersion??1)<2;
+  const needsRisks=stage===1&&(obj.ddqVersion??1)<3&&v['current.has']==='Yes';
+  const reviewAudit=stage===1&&(obj.ddqVersion??1)<4;
+  if(stage===0)upgradeInitial(v);
+  if(reviewAudit)upgradeAuditDraft(v);
+  // Older drafts kept a separate explanation for Other.
+  if(stage===1&&v.financial==='Other'&&v.financialOther){
+    v.financialDetails=[v.financialDetails,v.financialOther].filter(Boolean).join('\n');
+  }
+  if(previousDDQ)upgradeDueDraft(v);
+  if(needsRisks){
+    // An aggregate client count cannot determine a risk distribution.
+    const counts=segments.flatMap((segment,i)=>[segment,'Both'].includes(v['current.segments'])?[numeric(v['current.'+i+'.clients'])]:[]);
+    if(counts.length&&counts.every(Number.isFinite))v['current.total']=String(counts.reduce((sum,n)=>sum+n,0));
+    declarations.forEach((_,i)=>delete v['agree'+i]);
+  }
   if(page>=questionnaire(v).length)throw Error();
   // The earlier forecast was a monthly average over a different period.
   // Never reuse those amounts or counts as three-month totals.
@@ -1022,22 +1139,19 @@ async function openDraft(file,password,importing=false){
     }
     if(needsTotals)declarations.forEach((_,i)=>delete v['agree'+i]);
   }
-  const signature=stage===1&&!legacy?obj.signature||'':'';
-  if(signature&&!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(signature))throw Error();
-  return {answers:project(v),pageIndex:page,signature,needsTotals};
+  return {answers:project(v),pageIndex:page,needsTotals,previousDDQ,needsRisks,reviewAudit};
 }
-let saving,importing;
-function showDraftDialog(save,fromInitial=false){
-  importing=fromInitial;
+let saving;
+function showDraftDialog(save){
   if(!crypto.subtle){alert('Encrypted drafts require a browser with Web Crypto support.');return;}
   saving=save;
   $('draftForm').reset();$('draftError').textContent='';
   $('fileLabel').hidden=save;$('file').required=!save;
   $('repeatLabel').hidden=!save;$('repeat').required=save;
   $('pass').minLength=save?12:1;
-  $('modalName').textContent=save?'Save encrypted draft':importing?'Import from Initial':'Open encrypted draft';
-  $('draftNote').textContent=save?'This file will contain only this questionnaire'+(stage===1?', including any drawn signature':'')+'. Use at least 12 characters. A lost passphrase cannot be recovered. Keep this file private.':importing?'Choose an Initial draft. Only matching company and personal details will be imported.':'Choose an .aml-draft file. Opening it replaces this questionnaire in this tab.';
-  $('submitDraft').textContent=save?'Download draft':importing?'Import':'Open draft';
+  $('modalName').textContent=save?'Save encrypted draft':'Open encrypted draft';
+  $('draftNote').textContent=save?'This file will contain only this questionnaire. Use at least 12 characters. A lost passphrase cannot be recovered. Keep this file private.':'Choose an .aml-draft file. Opening it replaces this questionnaire in this tab.';
+  $('submitDraft').textContent=save?'Download draft':'Open draft';
   $('dialog').showModal();
 }
 $('save').onclick=()=>showDraftDialog(true);
@@ -1059,16 +1173,13 @@ $('draftForm').onsubmit=async e=>{
       setTimeout(()=>URL.revokeObjectURL(a.href),60000);
       $('status').textContent='Draft download requested';
     }else{
-      const data=await openDraft($('file').files[0],password,importing);
-      if(importing){
-        $('dialog').close();
-        copyInitial(data.answers);
-        return;
-      }
+      const data=await openDraft($('file').files[0],password);
       if(dirty&&!confirm('Discard unsaved changes in this questionnaire?'))return;
-      if(stage===1)await restoreSignature(data.signature);
       answers=data.answers;pageIndex=data.pageIndex;
       resetChecks();navigate(pageIndex);$('status').textContent='Draft opened';
+      if(data.previousDDQ)alert('This draft uses the previous DDQ format. Review the company, group and tax details in sections 1 and 2, then reconfirm the declarations. Your original file is unchanged.');
+      if(data.needsRisks)alert('Please review the client total, complete the new risk breakdown in section 4.1 and reconfirm the declarations. Your original draft is unchanged.');
+      if(data.reviewAudit)alert('Review the forecast geography in 5.3 and the revised questions in Section 6. Previous combined audit details are in Scope. Removed fields remain in the original draft only. Please reconfirm the declarations.');
       if(data.needsTotals)alert('This draft used monthly averages. Please enter the totals for the last and next 3 months as applicable in section 3.3 and reconfirm the declarations. Your original draft is unchanged.');
     }
     dirty=false;$('dialog').close();

@@ -4,6 +4,11 @@ const chapters=['General Information About the Company','','','Licences / Author
 
 function formQuestions(context){
   const {section,field,ask,yes,heading,detail,note,repeat,wide,v,other,getList}=context;
+  ask('hasLei',"Does the Company have a Legal Entity Identifier (LEI)?");
+  if(yes('hasLei'))field('lei',"LEI (Legal Entity Identifier) number:",'lei',wide);
+  field('status',"Current status of the Company:",statuses,wide);
+  other('status');
+  detail('model','Description of the business model, including the role of the Correspondent Account Services product in the overall business model.');
   field('email','E-mail address:','email');
   field('phone','Company phone number:','tel');
   field('web','Website (URL):','url');

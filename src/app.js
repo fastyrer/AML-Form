@@ -39,7 +39,8 @@ function validate(f,v){
     case 'currency':if(!/^[a-z]{3}$/i.test(s))return 'Enter a three-letter currency code.';break;
     case 'integer':if(!/^\d{1,15}$/.test(s))return 'Enter a non-negative whole number (up to 15 digits).';break;
     case 'percent':case 'amount':
-      if(!/^\d{1,13}([.,]\d{1,2})?$/.test(raw))return 'Enter a non-negative number with up to 2 decimals and no thousands separators.';
+      if(!/^\d{1,13}([.,]\d{1,2})?$/.test(raw))return groupedField(f)?
+        'Enter a non-negative number with up to 13 digits and 2 decimals.':'Enter a non-negative number with up to 2 decimals and no thousands separators.';
       if(f.type==='percent'&&numeric(raw)>100)return 'Percentage must be between 0 and 100.';
       break;
     case 'month':
@@ -89,13 +90,10 @@ function changed(){
 }
 function resetChecks(){checking=false;touched.clear();}
 function edit(key,value){
-  const signed=stage===1&&hasSignature;
-  if(signed)clearSignature();
   current()[key]=value;
   if(!key.startsWith('agree')&&pageIndex!==sections.length-1)
     declarations.forEach((_,i)=>delete current()['agree'+i]);
   changed();
-  if(signed)$('status').textContent='Answers changed. Please sign again.';
 }
 function renderNav(){
   document.body.classList.toggle('due',stage===1);
@@ -112,9 +110,25 @@ function renderNav(){
   const errors=issues.flat().length;
   $('summary').innerHTML=!checking?'':errors?'<strong>'+errors+' answer'+(errors===1?' needs':'s need')+' attention</strong><div>'+issues.map((arr,i)=>arr.length?'<button class="link" data-jump="'+i+'">'+sections[i].name+' ('+arr.length+')</button>':'').join('')+'</div>':'All active fields pass the form checks. Review the content before signing.';
 }
+// Measure without the grid's stretch so a shorter answer can shrink the row again.
+function fitAnswers(controls){
+  for(const el of controls){
+    el.style.minHeight='';
+    el.style.alignSelf='start';
+  }
+  const heights=controls.map(el=>el.scrollHeight);
+  controls.forEach((el,i)=>{
+    el.style.minHeight=heights[i]+'px';
+    el.style.alignSelf='';
+  });
+}
+function fitAllAnswers(){
+  if(stage===1)fitAnswers([...$('page').querySelectorAll('textarea')]);
+}
 function draw(focusKey){
   update();renderNav();
   $('page').innerHTML=tableHTML();
+  fitAllAnswers();
   if(focusKey)$('f-'+focusKey)?.focus({preventScroll:true});
 }
 function navigate(i,firstError=false){
@@ -153,7 +167,7 @@ function inputChanged(e){
     target.focus({preventScroll:true});
     return;
   }
-  const value=el.type==='checkbox'?el.checked:el.value;
+  const value=el.type==='checkbox'?el.checked:el.hasAttribute('data-grouped')?readGroupedInput(el):el.value;
   if(el.tagName==='SELECT'||el.type==='checkbox'||k.endsWith('.clients')){
     // Only an explicit menu action resets a block. Editing a copied field keeps its siblings.
     if(stage===0&&addressTargets.includes(k)&&value==='Other'){
@@ -180,6 +194,18 @@ function inputChanged(e){
       return;
     }
   }
+  if(stage===1&&k==='holders.0.fromUBO'&&value==='Yes'&&canCopyUBO(current())){
+    const changes=shareholderChanges(current());
+    if(Object.keys(changes).some(key=>current()[key])&&!confirm('Replace existing shareholder details with the corresponding UBO details?')){
+      el.value=current()[k]??'';
+      return;
+    }
+    Object.assign(current(),changes);
+  }
+  if(stage===1&&current()['holders.0.fromUBO']==='Yes'&&value!==current()[k]&&
+      ownerDetails.some(part=>k==='holders.0.'+part||k==='ubos.0.'+part)){
+    current()['holders.0.fromUBO']='No';
+  }
   const destination=addressTargets.find(target=>k.startsWith(target+'.'));
   if(stage===0&&destination&&value!==current()[k])current()[destination]='Other';
   edit(k,value);
@@ -197,8 +223,11 @@ function inputChanged(e){
     if(pos!=null)$('f-'+k)?.setSelectionRange(pos,pos);
     return;
   }
+  if(stage===1&&el.tagName==='TEXTAREA')fitAnswers([el]);
   renderNav();
   for(const f of next)if(f.kind==='field'){
+    if(f.countryRow||f.countryShare)$('f-'+f.key).required=!f.optional;
+    if(f.key==='holders.0.fromUBO')$('f-'+f.key).value=current()[f.key]??'';
     if(f.key!==k && (f.addressHeading||f.addressPart)){
       const control=$('f-'+f.key), linked=current()[f.key]??'';
       if(control.value!==linked){
@@ -222,6 +251,14 @@ function inputChanged(e){
     }
   });
 }
+// Backspace and Delete next to a generated space should remove a digit on the same keystroke.
+$('page').addEventListener('beforeinput',e=>{
+  const el=e.target;
+  if(!el.hasAttribute('data-grouped')||el.selectionStart!==el.selectionEnd)return;
+  const pos=el.selectionStart;
+  if(e.inputType==='deleteContentBackward'&&el.value[pos-1]===' ')el.setSelectionRange(pos-1,pos-1);
+  if(e.inputType==='deleteContentForward'&&el.value[pos]===' ')el.setSelectionRange(pos+1,pos+1);
+});
 $('page').addEventListener('input',inputChanged);
 $('page').addEventListener('focusout',e=>{
   const k=e.target.dataset.key;
@@ -250,7 +287,6 @@ $('screen').addEventListener('click',e=>{
   const d=b.dataset;
   if(d.page!=null)navigate(Number(d.page));
   if(d.jump!=null)navigate(Number(d.jump),true);
-  if(b.id==='importInitial'&&stage===1)showDraftDialog(false,true);
   if(d.add||d.remove){
     const item=activeList().find(f=>f.kind==='add'&&f.key===(d.add||d.remove));
     if(d.remove)return removeRecord(item,Number(d.index));
@@ -291,3 +327,7 @@ window.addEventListener('beforeunload',event=>{
   if(dirty){event.preventDefault();event.returnValue='';}
 });
 draw();
+if(stage===1){
+  window.addEventListener('resize',fitAllAnswers);
+  document.fonts.ready.then(fitAllAnswers);
+}

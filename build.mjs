@@ -7,7 +7,7 @@ const parts = {
 };
 for(const [file,source] of [['index.html','initial.js'],['due-diligence.html','due-diligence.js']]){
   parts.script = ["'use strict';", 'const declarations = ' + read('declarations.json') + ';',
-    read('questions.js'),read('flows.js'),read(source),read('table.js'),source==='due-diligence.js'?read('signature.js'):'',
+    read('questions.js'),read('flows.js'),read(source),read('table.js'),
     read('app.js'),read('draft.js')].join('\n');
   writeFileSync(new URL(file,import.meta.url),
     read('template.html').replace(/@@(logo|font|css|script)@@/g, (_, key) => parts[key]));

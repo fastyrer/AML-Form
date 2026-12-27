@@ -32,20 +32,33 @@ th {text-align:left}
 .calc {font-variant-numeric:tabular-nums}
 .matrix th,.matrix td {text-align:center}
 .matrix .grey_field {text-align:left}
+.matrix .risk-segment {font-style:normal;font-weight:bold}
+.matrix .risk-share {font-variant-numeric:tabular-nums;background:#f4f8f9}
+.matrix .risk-share p {margin-inline:2px}
+.due .matrix .answer input {text-align:center}
+.due .matrix .error {margin-inline:3px}
+.country-name,.country-percent {display:grid;align-items:stretch;height:100%}
+.country-name {grid-template-columns:auto minmax(0,1fr)}
+.country-name label,.country-percent span {align-self:center;padding:3px 10px}
+.country-percent {grid-template-columns:minmax(0,1fr) auto}
+.country-percent input:not([type=checkbox]) {text-align:right;padding-right:0}
+.country-percent span {padding-left:5px}
+@media screen and (max-width:680px){
+  .country-name {grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .country-name label {padding:4px 5px 0}
+}
 .segment {background:#d4eeee;color:#133f40;text-align:center;font-weight:bold;break-after:avoid}
+.group-notice {background:#e8feff;text-align:center;break-after:avoid}
+.group-notice p {padding:15px 0}
+.follow-up {font-style:italic;text-align:right}
+.section-description {font-weight:normal}
+.paired {break-after:avoid}
+#f-financialDetails::placeholder {color:#686868;opacity:1}
 .segment th {text-align:center}
 .segment p {padding:3px 0}
 #page table {margin-bottom:0}
 .sign-table {margin-top:-2px}
-body:not(.due) .signature {height:25mm}
-.pad {position:relative}
-#signature {display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
-#signHint {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:#536969}
-#clearSignature {padding:6px 12px;font-size:16px}
-#clearSignature:disabled {background:transparent;color:#626868;text-decoration:none}
-.sign-table .sign-info {font-size:.82em; color:#405d62}
-.signature img {display:block;width:100%;max-height:30mm;object-fit:contain}
-
+.signature {height:25mm}
 .optional {font-size:.82em; font-style:italic}
 .rowhead {text-align:center; background:#07b2bb; font-weight:bold; color:#fff}
 .rowhead button {float:right; margin:0 10px; text-decoration:underline; color:#102f32}
@@ -78,9 +91,15 @@ td input:not([type=checkbox]),td textarea,td select {
   border:none; border-radius:0; padding:0 10px; margin:0; box-sizing:border-box; min-width:0;
 }
 td select {padding:3px 10px}
+.wrapped-choice {position:relative;display:flex;align-items:center;min-height:34px}
+.wrapped-choice span {padding:3px 24px 3px 10px;overflow-wrap:anywhere}
+.wrapped-choice::after {content:"";position:absolute;right:6px;top:calc(50% - 5px);width:5px;height:5px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.wrapped-choice select {position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.wrapped-choice:focus-within {outline:2px solid #147a80;outline-offset:-2px}
 .cell-editor :is(input,textarea,select) {min-height:34px; align-self:stretch}
 td input:not([type=checkbox]),td textarea {line-height:27.2px}
 td textarea {resize:vertical; field-sizing:content}
+.due td textarea {field-sizing:fixed; overflow-wrap:anywhere; overflow:hidden; resize:none}
 td:focus-within {box-shadow:inset 0 0 0 2px #147a80}
 td :focus-visible {outline-offset:-2px}
 .tick {display:block; cursor:pointer}
@@ -126,7 +145,7 @@ dialog button {font-size:16px}
   td,th,.due td,.due th {font-size:17px}
   td p,th p {margin:4px 5px}
   td input:not([type=checkbox]),td textarea,td select {padding:3px 5px}
-  .cell-editor :is(input,textarea,select) {min-height:44px}
+  .cell-editor :is(input,textarea,select),.wrapped-choice {min-height:44px}
   .cell-editor .error {margin-inline:4px}
   .matrix th {font-size:15px}
   .row-button,.pdf-button {padding:12px 18px;font-size:16px}
@@ -152,7 +171,10 @@ dialog button {font-size:16px}
   .rowhead {color:black}
   tr {break-inside:avoid}
   tr.long {break-inside:auto}
+  /* Keep each risk table together, including its calculated rows. */
+  .due #paper tr.matrix:has(+ tr.matrix > td.answer),
+  .due #paper tr.matrix:has(+ tr.matrix > td.risk-share) {break-after:avoid}
+  #paper .country-row td:last-child {text-align:right}
   .section,.subsection,.rowhead,.matrix:has(th),.title {break-after:avoid}
-  .signature {height:42pt; vertical-align:bottom}
   .draftMark {color:#982a10; font-weight:bold; font-size:13pt}
 }

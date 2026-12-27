@@ -47,28 +47,19 @@ function questionnaire(v) {
   }
   function attachment(k,l) {
     field(k,l,['Attached separately','Previously provided','Not available'],wide);
-    if(v[k]) field(k+'Ref',v[k]==='Not available'?'Reason and expected availability':'File name or previous submission reference','text',wide);
+    if(v[k]==='Not available')field(k+'Ref','Reason and expected availability','text',wide);
   }
   const context = {section,field,ask,yes,heading,detail,note,calc,repeat,wide,v,other,getList:()=>list,attachment,explain,opt};
   const dd = stage===1;
-  section('Company details',dd?'Verify the company details against the initial submission.':'Enter the legal details of the company applying for a correspondent account.');
-  if(dd) {
-    list.push({kind:'import'});
-    field('initialRef','Initial submission date or reference','text',wide);
-    explain('changed',"Has any information provided in the Initial Questionnaire changed since its submission?");
-  } else ask('existing',"Are you currently a client of Papaya?");
+  section('Company details','Enter the legal details of the company applying for a correspondent account.');
+  if(!dd)ask('existing',"Are you currently a client of Papaya?");
   field('legal',"Full legal name of the Company:",'text',wide);
   field('trade',dd?'Trading Name of the Company (if different):':"Trading Name of the Company (if applicable):",'text',opt);
-  field('country',"Country of registration:");
-  field('status',"Current status of the Company:",statuses,wide);
-  other('status');
   field('reg',"Registration Number:");
   field('regDate',"Date of registration (DD/MM/YYYY):",'past');
-  ask('hasLei',"Does the Company have a Legal Entity Identifier (LEI)?");
-  if(yes('hasLei')) field('lei',"LEI (Legal Entity Identifier) number:",'lei',wide);
-  detail('model',dd?"Description of the business model, including the role of the Correspondent Account Services product in the overall business model:":"Description of the business model, including the role of the Correspondent Account Services product in the overall business model.");
+  field('country',"Country of registration:");
   formQuestions(context);
-  section('Review & sign','Check your answers before confirming each statement. '+(dd?'Sign below or sign the exported PDF.':'Sign the exported PDF.'));
+  section('Review & sign','Check your answers before confirming each statement. Sign the exported PDF.');
   note('Use Save as PDF in the print dialog. Check every page and send the signed file and any attachments through the channel agreed with Papaya. This form does not upload documents.',false);
   note('By submitting this Questionnaire, the Company and its Authorised Representative confirm the following:');
   declarations.forEach((text,i)=>{

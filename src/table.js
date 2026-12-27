@@ -4,19 +4,19 @@ function optionText(f,value){
   const options={
     fi:['The Company IS a financial institution','The Company is NOT a financial institution'],
     fiType:['Credit Institution (CI)','Payment Institution (PI)','Electronic Money Institution (EMI)','Crypto-Asset Service Provider (CASP)','Corporate Sevice Provide (CSP), including Trust and Fiduciaries','Brokerage Company (BC)','Loan Institution (LI)','Investment Firm (IF)','Asset Management Company (AMC)','Other'],
-    us:['The Company IS a U.S. Person for tax purposes (requires W-9)','The Company is NOT a U.S. Person for tax purposes'],
+    us:['The Company is NOT a U.S. Person for tax purposes','The Company IS a U.S. Person for tax purposes (requires W-9)'],
     crs:['Reporting FI','Non-reporting FI','Active NFE','Passive NFE → Controlling Persons must be listed below'],
     inspection:['Ongoing examination','Examination completed; report pending','Examination completed; report received'],
-    group:['Yes — please provide details below.','No'],
-    subs:['The Company has the following subsidiaries:','The Company has no subsidiaries'],
-    branches:['The Company has the following:','The Company has no branches or representative offices'],
-    control:['Yes — please specify:','No such entities'],
+    group:['No','Yes — please provide details below.'],
+    enforceparentcompany:['Yes','No','No applicable'],
+    enforceothergroupmembers:['Yes','No','No applicable','Other'],
+    subs:['The Company has no subsidiaries','The Company has the following subsidiaries:'],
+    branches:['The Company has no branches or representative offices','The Company has the following:'],
+    control:['No such entities','Yes — please specify:'],
     committee:['Yes. Please provide details of all AML Committee members','No'],
     pep:['Yes. Please provide details:','No'],
-    groupChart:['Yes','Previously provided','No'],
     chart:['Ownership chart attached','Previously provided','Ownership chart not attached'],
-    auditReport:['Yes','Previously provided','No'],
-    financial:['Finansial statement / balance sheet attached','Previously provided','Finansial statement / balance sheet not attached'],
+    financial:['Finansial statement / balance sheet attached','Finansial statement / balance sheet not attached','Previously provided','Other'],
     'officer.cv':['Yes','Previously provided','No']
   };
   if(stage===1)options.ubo=['The Company has UBOs — please list below:','The Company has no UBOs under the 25% rule (explain control structure and provide the full ownership chain as a separate document)'];
@@ -31,25 +31,31 @@ function optionText(f,value){
 }
 function fieldLabel(f){
   const text=f.key==='completed'?'Questionnaire Completion Date:':f.label;
-  return esc(text)+(/[?:.]$/.test(text)?'':':')+(f.optional&&!/if applicable|if different/i.test(text)?'<span class="optional"> (optional)</span>':'');
+  return esc(text)+(/[?:.]$/.test(text)?'':':')+(f.optional&&!f.hideOptional&&!/if applicable|if different/i.test(text)?'<span class="optional"> (optional)</span>':'');
 }
 function editor(f,accessibleLabel){
-  const key=esc(f.key), value=current()[f.key]??'';
+  const key=esc(f.key), value=displayValue(f);
   const id='f-'+key;
   const err=(checking||touched.has(f.key)||f.type==='message')?validate(f,current()):'';
   const attrs=' id="'+id+'" data-key="'+key+'"'+(f.optional?'':' required')+
+    (groupedField(f)?' data-grouped':'')+
     (accessibleLabel?' aria-label="'+esc(accessibleLabel)+'"':'')+
+    (f.placeholder?' placeholder="'+esc(f.placeholder)+'"':'')+
     ' aria-describedby="e-'+key+'" aria-invalid="'+!!err+'"';
   let input;
   if(f.type==='message')input='<span tabindex="-1" id="'+id+'"></span>';
   else if(f.type==='check')input='<p><label class="tick"><input type="checkbox"'+attrs+(value===true?' checked':'')+'>'+esc(f.label)+'</label></p>';
   else if(Array.isArray(f.type)){
-    const prompt=f.addressHeading||f.key==='fi'?'Choose from the list':'Choose your answer';
+    const prompt=f.prompt||(f.addressHeading||f.key==='fi'?'Choose from the list':'Choose your answer');
     // A native select only emits input on a changed selection. Keep Other selectable again.
     const reselect=f.addressHeading&&value==='Other';
     input='<select'+attrs+'><option value="">'+prompt+'</option>'+
       f.type.map(s=>'<option value="'+esc(s)+'" '+(s===value&&!reselect?'selected':'')+'>'+esc(optionText(f,s))+'</option>').join('')+
       (reselect?'<option hidden selected value="Other">Other</option>':'')+'</select>';
+    if(stage===1&&value&&(f.wrap||['group','subs','branches','control','tax.0.reason','us','crs'].includes(f.key))){
+      // Native selects truncate long choices. Keep the native control over its wrapping label.
+      input='<div class="wrapped-choice"><span aria-hidden="true">'+esc(optionText(f,value))+'</span>'+input+'</div>';
+    }
   }else if(f.type==='area'){
     const hint=f.personFormat?' placeholder="'+personExample(f.personFormat)+'"':'';
     input='<textarea maxlength="16000" rows="1"'+hint+attrs+'>'+esc(value)+'</textarea>';
@@ -66,7 +72,8 @@ function editor(f,accessibleLabel){
   return '<div class="cell-editor">'+input+error+'</div>';
 }
 function printedValue(f){
-  let value=current()[f.key];
+  let value=displayValue(f);
+  if(!value&&f.optional&&f.printBlank)return '<p class="printed"></p>';
   if(Array.isArray(f.type)&&value)value=optionText(f,value);
   if(f.type==='check')value=value===true?'Yes':f.optional?'No':'Not confirmed';
   if(['date','past'].includes(f.type)&&value&&value!==noExpiry)value=value.split('-').reverse().join('/');
@@ -76,14 +83,25 @@ function fullRow(content,cls='',tag='td'){
   return '<tr class="'+cls+'"><'+tag+' colspan="7"><p>'+content+'</p></'+tag+'></tr>';
 }
 function questionRow(f,print){
-  if(print&&(f.type==='message'||(!current()[f.key]&&f.optional&&f.type!=='check')))return '';
+  if(print&&(f.screenOnly||f.type==='message'||(!current()[f.key]&&f.optional&&!f.printBlank&&f.type!=='check')))return '';
   const label=fieldLabel(f);
   if(!print && ['check','message'].includes(f.type))return '<tr><td colspan="7">'+editor(f)+'</td></tr>';
   if(print&&f.type==='check')return fullRow('<b>'+(current()[f.key]?'☑':'☐')+'</b>&nbsp; '+esc(f.label));
   const title=print?label:'<label for="f-'+esc(f.key)+'">'+label+'</label>';
   const cls=Array.isArray(f.type)?'td_select':'answer';
-  return '<tr'+(print&&String(current()[f.key]).length>260?' class="long"':'')+'><td class="grey_field"><p>'+title+
+  const labelClass=f.followUp?'follow-up':'grey_field';
+  return '<tr'+(print&&String(current()[f.key]).length>260?' class="long"':'')+'><td class="'+labelClass+'"><p>'+title+
     '</p></td><td colspan="6" class="'+cls+'">'+(print?printedValue(f):editor(f))+'</td></tr>';
+}
+function countryRow(country,share,print){
+  if(print&&country.optional)return '';
+  if(print)return '<tr class="country-row"><td>'+printedValue(country)+'</td><td colspan="6"><p>'+
+    (current()[share.key]?esc(current()[share.key])+'%':'Unanswered')+'</p></td></tr>';
+  const context=country.countryRow;
+  return '<tr class="country-row"><td class="answer"><div class="country-name">'+
+    '<label for="f-'+esc(country.key)+'">Country name:</label>'+editor(country,context+' name')+
+    '</div></td><td class="answer" colspan="6"><div class="country-percent">'+
+    editor(share,context+' '+share.label)+'<span aria-hidden="true">%</span></div></td></tr>';
 }
 function matrixRow(label,columns,print){
   const span=6/columns.length;
@@ -93,33 +111,19 @@ function matrixRow(label,columns,print){
   });
   return '<tr class="matrix"><td class="grey_field"><p>'+esc(label)+'</p></td>'+cells.join('')+'</tr>';
 }
-// Pivot the separate risk-tier answers into the original low / medium / high columns.
-function paymentMatrix(groups,print,calculation){
-  let html='';
-  for(const rail of ['All','SEPA']){
-    const columns=groups.filter(g=>g.rail===rail);
-    if(!columns.length)continue;
-    html+=fullRow(esc(columns[0].instructions),'note');
-    html+=matrixRow(columns[0].segment+' · '+rail+' Transactions',columns.map(c=>({text:c.risk})),print);
-    columns[0].rows.forEach((f,i)=>{
-      html+=matrixRow(f.label,columns.map(c=>({field:c.rows[i],context:c.segment+' '+c.risk+' '+rail})),print);
-    });
-    for(const c of columns)html+=calculation(c.calc,c.risk+' · ');
-  }
-  return html;
-}
 function tableHTML(print=false){
   let html='<table><colgroup><col class="question"><col span="6"></colgroup>';
   let chapter=0,sub=0;
-  function heading(label){
-    return fullRow(chapter+'.'+(++sub)+' &nbsp; '+esc(label),'subsection','th');
+  function heading(label,description){
+    const suffix=description?' <span class="section-description">'+esc(description)+'</span>':'';
+    return fullRow(chapter+'.'+(++sub)+' &nbsp; '+esc(label)+suffix,'subsection','th');
   }
   for(const [index,s] of sections.entries()){
     html+='<tbody data-section="'+index+'"'+(print?'':' tabindex="-1"')+'>';
     const list=s.list.slice();
-    function calculation(item,prefix=''){
+    function calculation(item){
       const id=index+'-'+s.list.indexOf(item);
-      return fullRow(esc(prefix)+'<span data-calc="'+id+'">'+esc(item.label)+'</span>','calc');
+      return fullRow('<span data-calc="'+id+'">'+esc(item.label)+'</span>','calc');
     }
     if(index===0&&!stage)html+=questionRow(list.shift(),print);
     const title=chapters[index];
@@ -127,16 +131,10 @@ function tableHTML(print=false){
       sub=0;
       html+=fullRow((++chapter)+' &nbsp; '+esc(title.toUpperCase()),'section','th');
     }
-    if(index===0){
-      html+=heading('Basic Company Details');
-      const order=['legal','trade','reg','regDate','country','hasLei','lei','status','statusOther','model'];
-      for(const key of order){
-        const pos=list.findIndex(f=>f.key===key);
-        if(pos>=0)html+=questionRow(list.splice(pos,1)[0],print);
-      }
-    }else if(s.name==='SEPA summary')html+=heading('SEPA Transactions');
+    if(index===0)html+=heading('Basic Company Details');
+    else if(s.name==='SEPA summary')html+=heading('SEPA Transactions');
     if(s.name==='Review & sign'&&!print)html+=fullRow(esc(s.intro),'note');
-    if(['Forecast','Actual activity'].includes(s.name))html+=heading(s.name==='Forecast'?'Client Base and Activity Forecast':'Client Base');
+    if(s.name==='Actual activity')html+=heading('Client Base');
     for(let i=0;i<list.length;i++){
       const f=list[i],label=esc(f.label),key=esc(f.key);
       if(f.addressHeading){
@@ -144,6 +142,18 @@ function tableHTML(print=false){
         const left=print?caption:'<label for="f-'+key+'">'+caption+'</label>';
         html+='<tr class="subsection"><th><p>'+left+'</p></th><td class="td_select" colspan="6">'+(print?printedValue(f):editor(f))+'</td></tr>';
         if(!print||current()[f.key]==='Other')html+='<tr class="note" data-other="'+key+'"'+(current()[f.key]==='Other'?'':' hidden')+'><td colspan="7"><p>Other - please specify:</p></td></tr>';
+        continue;
+      }
+      if(f.paired){
+        const reason=list[++i];
+        const prompt=print?label:'<label for="f-'+key+'">'+label+'</label>';
+        html+='<tr class="paired"><td class="grey_field" rowspan="2"><p>'+prompt+'</p></td>'+
+          '<td class="td_select" colspan="6">'+(print?printedValue(f):editor(f))+'</td></tr>'+
+          '<tr><td class="answer" colspan="6">'+(print?printedValue(reason):editor(reason,reason.label))+'</td></tr>';
+        continue;
+      }
+      if(f.layout?.segment===true){
+        html+=fullRow(label,'segment','th');
         continue;
       }
       if(f.layout?.sepaPart){
@@ -157,50 +167,63 @@ function tableHTML(print=false){
         for(const direction of sides)html+=matrixRow(direction+' SEPA transactions:',[list[++i],list[++i]].map(field=>({field,context:f.layout.segment+' '+f.label})),print);
         continue;
       }
-      if(f.layout?.rail){
-        const groups=[];
-        while(list[i]?.layout?.rail){
-          const layout=list[i++].layout;
-          const rows=[];
-          while(list[i]?.kind==='field')rows.push(list[i++]);
-          groups.push({...layout,rows,calc:list[i++]});
+      if(f.countryRow){
+        html+=countryRow(f,list[++i],print);
+        continue;
+      }
+      if(f.layout?.tiers){
+        const {tiers,instructions,rows,railName}=f.layout;
+        html+='<tr class="matrix"><td rowspan="2" class="grey_field"><p><i>'+esc(instructions)+'</i></p></td>'+
+          '<th class="risk-segment" colspan="6"><p>'+label+'</p></th></tr>'+
+          '<tr class="matrix">'+tiers.map(tier=>'<th colspan="2"><p>'+esc(tier.toLowerCase())+' risk</p></th>').join('')+'</tr>';
+        for(const calculatedLabel of rows){
+          if(!calculatedLabel){
+            const columns=tiers.map(tier=>({field:list[++i],context:[f.label,tier+' risk',railName].filter(Boolean).join(' ')}));
+            html+=matrixRow(columns[0].field.label,columns,print);
+            continue;
+          }
+          html+='<tr class="matrix"><td class="grey_field"><p>'+esc(calculatedLabel)+'</p></td>';
+          for(const tier of tiers){
+            const item=list[++i];
+            html+='<td colspan="2" class="risk-share"><p data-calc="'+index+'-'+i+'">'+esc(item.label)+'</p></td>';
+          }
+          html+='</tr>';
         }
-        html+=paymentMatrix(groups,print,calculation);
-        i--;
         continue;
       }
       switch(f.kind){
         case 'field':html+=questionRow(f,print);break;
         case 'heading':
           if(f.label==='DECLARATION')html+=fullRow((++chapter)+' &nbsp; DECLARATION','section','th');
-          else if(f.layout?.child)html+=fullRow(chapter+'.'+sub+'.'+f.layout.child+' &nbsp; '+label,'subsection','th');
+          else if(f.layout?.child)html+=fullRow(chapter+'.'+sub+'.'+f.layout.child+' &nbsp; '+label,f.layout.group?'subsection group-heading':'subsection','th');
           else {
             if(f.layout?.sub)sub=f.layout.sub-1;
-            html+=heading(f.label);
+            html+=heading(f.label,f.layout?.description);
           }
+          break;
+        case 'groupNotice':html+=fullRow(label,'group-notice');break;
+        case 'inactive':
+          html+='<tr><td class="grey_field"><p>'+label+'</p></td><td colspan="6"><p>'+esc(f.value)+'</p></td></tr>';
           break;
         case 'note':if(!print||f.print)html+=fullRow(label,'note');break;
         case 'calc':html+=calculation(f);break;
         case 'record':{
+          if(stage===1&&f.count===1&&['directors','signers','ubos','holders'].includes(key))break;
           const removeLabel=f.index===f.count-1?({ubos:'Remove last UBO',directors:'Remove last director'}[key]||'Remove'):'Remove';
           const remove=!print&&f.count>f.min?'<button data-remove="'+key+'" data-index="'+f.index+'">'+removeLabel+'</button>':'';
           html+=fullRow(label+remove,'rowhead','th');
           break;
         }
         case 'add':{
-          const addLabel={ubos:'Add another UBO',directors:'Add another director',permits:'Add another licence / authorisation / regulatory registration (if applicable).'}[key]||'Add new '+label.toLowerCase();
+          const addLabel={ubos:'Add another UBO',directors:'Add another director',permits:'Add another licence / authorisation / regulatory registration (if applicable).'}[key]||'Add new '+(f.inline?label:label.toLowerCase());
           const remove=f.inline&&f.count>f.min?'<button class="row-button" data-remove="'+key+'" data-index="'+(f.count-1)+'">Remove last '+label+'</button>':'';
           if(!print)html+=fullRow('<button class="row-button" data-add="'+key+'">'+addLabel+'</button>'+remove,'actions');
           break;
         }
-        case 'import':if(!print)html+=fullRow('<button class="row-button" id="importInitial">Import matching answers from an Initial draft</button>','actions');break;
       }
     }
     html+='</tbody>';
   }
-  if(print){
-    const label='Client’s representative:'+(stage===0?' Signature':'');
-    html+='<tbody><tr><td class="grey_field"><p>'+label+'</p></td><td class="signature" colspan="6">'+(stage===1?printedSignature():'')+'</td></tr></tbody>';
-  }
+  if(print)html+='<tbody><tr><td class="grey_field"><p>Client’s representative: Signature</p></td><td class="signature" colspan="6"></td></tr></tbody>';
   return html+'</table>';
 }

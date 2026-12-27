@@ -96,18 +96,6 @@ const {pathToFileURL}=require('node:url');
     const paper=await p.locator('#paper').textContent();
     for(const token of ['No expiry date','Sample Owner','Sample Director','Sample Officer','3.3.1','3.3.2'])assert(paper.includes(token),token);
     for(const token of ['List and date checked','Client segments','Last completed month','First month of forecast','Has an MLRO'])assert(!paper.includes(token),token);
-    const secret='temporary test value';
-    const initial=await p.evaluate(async secret=>Array.from(new Uint8Array(await (await encryptDraft(secret)).arrayBuffer())),secret);
-    await p.goto(pathToFileURL(path.resolve('due-diligence.html')).href);
-    await p.click('#importInitial');
-    await p.setInputFiles('#file',{name:'sample.aml-draft',mimeType:'application/octet-stream',buffer:Buffer.from(initial)});
-    await p.fill('#pass',secret);accept();await p.click('#submitDraft');
-    await p.waitForSelector('#dialog',{state:'hidden'});
-    for(const [key,value] of Object.entries({'ubos.0.name':'Sample Owner','ubos.0.share':'75.5','ubos.1.share':'24,5','directors.0.nationality':'Dutch','officer.name':'Sample Officer'})){
-      assert.equal(await field(key).inputValue(),value);
-    }
-    await absent('directors.1.name');
-    await p.goto(pathToFileURL(path.resolve('index.html')).href);
     const restored=await p.evaluate(async()=>{
       answers={ubo:'Yes',ubos:1,'ubos.0.name':'Legacy Owner','ubos.0.nationality':'Dutch','ubos.0.share':'50',mlro:'Yes','officer.name':'Previous Officer','officer.nationality':'German',lic:'Yes','permits.0.expires':'No'};
       const key='temporary test value';
@@ -117,6 +105,6 @@ const {pathToFileURL}=require('node:url');
     assert.equal(restored['officer.summary'],'Previous Officer, German');
     assert.equal(restored['permits.0.expiry'],'No expiry date');
     assert.deepEqual(errors,[]);
-    console.log('Initial passed: people, proceedings, licences, markets, SEPA, print, transfer and older drafts.');
+    console.log('Initial passed: people, proceedings, licences, markets, SEPA, print and older drafts.');
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

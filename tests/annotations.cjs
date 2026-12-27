@@ -116,33 +116,11 @@ const {pathToFileURL}=require('node:url');
     await p.waitForSelector('#draftError:not(:empty)');
     assert((await p.textContent('#draftError')).includes('different questionnaire'));
     await p.click('#cancel');
-    const pad=p.locator('#signature');
-    await pad.scrollIntoViewIfNeeded();
-    const r=await pad.boundingBox();
-    await p.mouse.move(r.x+50,r.y+50);await p.mouse.down();
-    for(const [x,y] of [[100,90],[280,55],[170,110],[200,45]])await p.mouse.move(r.x+x,r.y+y,{steps:10});
-    await p.mouse.up();
-    const signed=await p.evaluate(()=>signatureData());
-    assert(signed.startsWith('data:image/png;base64,'));
-    await p.click('summary');await p.click('#check');
-    assert.equal(await p.evaluate(()=>signatureData()),signed);
-    const savedDD=await p.evaluate(async secret=>Array.from(new Uint8Array(await (await encryptDraft(secret)).arrayBuffer())),pass);
-    await p.click('#clearSignature');
-    assert.equal(await p.evaluate(()=>signatureData()),'');
-    await p.reload();
-    await p.click('#load');
-    await p.setInputFiles('#file',{name:'example.aml-draft',mimeType:'application/octet-stream',buffer:Buffer.from(savedDD)});
-    await p.fill('#pass',pass);await p.click('#submitDraft');await p.waitForSelector('#dialog',{state:'hidden'});
-    assert(await p.evaluate(()=>hasSignature));
+    assert.equal(await p.locator('canvas,#signHint,#clearSignature,#importInitial').count(),0);
     await p.evaluate(()=>preparePaper());
-    assert.equal(await p.locator('#paper .signature img').count(),1);
-    if(tmp){
-      await p.locator('.sign-table').screenshot({path:tmp+'/signature-split.png'});
-      await p.pdf({path:tmp+'/signature-split.pdf',preferCSSPageSize:true});
-    }
-    await field('legal').fill('Changed');
-    assert.equal(await p.evaluate(()=>signatureData()),'');
+    assert.equal(await p.locator('#paper .signature').innerHTML(),'');
+    assert.equal(await p.locator('.sign-table .signature').innerHTML(),'');
     assert.deepEqual(errors,[]);
-    console.log('Passed: separate files, address resets, person formats, three-month totals, blank Initial signature, DD signature and draft isolation.');
+    console.log('Passed: separate files, address resets, person formats, three-month totals, blank signature boxes and draft isolation.');
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -15,17 +15,17 @@ const {pathToFileURL}=require('node:url');
         const v=current();
         const special={
           legal:'Example company',status:'Registered (operational)',country:'Malta',crs:'Passive NFE',
-          fiType:'Other',lei:'12345678901234567890',currency:'EUR',operating:'Other',correspondence:'Same as operating address',
+          fiType:'Other',lei:'12345678901234567890',capital:'100000 EUR',operating:'Other',correspondence:'Same as operating address',
           model:'STORYBEGIN '+('A synthetic answer on multiple lines. '.repeat(130))+' STORYEND',
-          'current.segments':'Both','future.segments':'Both',
-          'tax.0.issued':'No','tax.0.reason':'Other','tax.0.reasonOther':'NO_TIN_REASON',
+          'current.total':'48','future.0.Low.All.0Amount':'1000000.50','future.0.Low.All.0Count':'12000',
+          group:'Yes',subs:'Yes',branches:'Yes',control:'Yes','tax.0.tin':'','tax.0.reason':'Other','tax.0.reasonOther':'NO_TIN_REASON',
           'directors':2,[index?'directors.1.name':'directors.1.summary']:'Second Director, Dutch','holders.0.kind':'Individual',
           'peps.0.kind':'Other','controlList':2,'controlList.1.activity':'FINAL_ACTIVITY'
         };
         Object.assign(v,special);
         for(let round=0;round<10;round++){
           for(const s of questionnaire(v))for(const f of fields(s)){
-            if(f.key in v)continue;
+            if(f.key in v||f.optional&&f.key.includes('.geo.'))continue;
             if(f.personFormat){v[f.key]=personExample(f.personFormat);continue;}
             v[f.key]=Array.isArray(f.type)?f.type[0]:({
               check:true,amount:'75.50',integer:'8',email:'example@example.org',tel:'+356 12345678',percent:'100',

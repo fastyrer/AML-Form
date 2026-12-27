@@ -11,7 +11,7 @@ async function encryptDraft(password){
   const salt=randomBytes(16),iv=randomBytes(12);
   const draft={stage,answers,pageIndex};
   if(stage===0)draft.sepaBasis='threeMonthTotals';
-  else draft.signature=signatureData();
+  else draft.ddqVersion=4;
   const bytes=utf8.encode(JSON.stringify(draft));
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},await fileKey(password,salt),bytes);
   return new Blob([marker,salt,iv,encrypted],{type:'application/octet-stream'});
@@ -29,18 +29,17 @@ function upgradeInitial(v){
     if(/^permits\.\d+\.expires$/.test(key)&&val==='No')v[key.replace(/expires$/,'expiry')]=noExpiry;
   }
 }
-async function openDraft(file,password,importing=false){
+async function openDraft(file,password){
   const data=new Uint8Array(await file.arrayBuffer());
   if(!marker.every((v,i)=>data[i]===v))throw Error();
   const key=await fileKey(password,data.slice(8,24));
   const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(24,36)},key,data.slice(36));
   const obj=JSON.parse(new TextDecoder().decode(decoded));
-  const target=importing?0:stage;
   const legacy=Array.isArray(obj.states)&&Array.isArray(obj.pages);
   // Earlier drafts kept both forms. Only extract the requested one.
-  if(!legacy&&obj.stage!==target)throw new Error('wrongForm');
-  const v=legacy?obj.states[target]:obj.answers;
-  const page=legacy?obj.pages[target]:obj.pageIndex;
+  if(!legacy&&obj.stage!==stage)throw new Error('wrongForm');
+  const v=legacy?obj.states[stage]:obj.answers;
+  const page=legacy?obj.pages[stage]:obj.pageIndex;
   if(!v||typeof v!=='object'||Array.isArray(v))throw Error();
   let rows=0;
   for(const [k,val] of Object.entries(v)){
@@ -49,8 +48,22 @@ async function openDraft(file,password,importing=false){
     if(typeof val!=='boolean'&&typeof val!=='string')throw Error();
   }
   if(rows>10000||!Number.isInteger(page)||page<0)throw Error();
-  if(target===0)upgradeInitial(v);
-  if(importing)return {answers:v};
+  const previousDDQ=stage===1&&(obj.ddqVersion??1)<2;
+  const needsRisks=stage===1&&(obj.ddqVersion??1)<3&&v['current.has']==='Yes';
+  const reviewAudit=stage===1&&(obj.ddqVersion??1)<4;
+  if(stage===0)upgradeInitial(v);
+  if(reviewAudit)upgradeAuditDraft(v);
+  // Older drafts kept a separate explanation for Other.
+  if(stage===1&&v.financial==='Other'&&v.financialOther){
+    v.financialDetails=[v.financialDetails,v.financialOther].filter(Boolean).join('\n');
+  }
+  if(previousDDQ)upgradeDueDraft(v);
+  if(needsRisks){
+    // An aggregate client count cannot determine a risk distribution.
+    const counts=segments.flatMap((segment,i)=>[segment,'Both'].includes(v['current.segments'])?[numeric(v['current.'+i+'.clients'])]:[]);
+    if(counts.length&&counts.every(Number.isFinite))v['current.total']=String(counts.reduce((sum,n)=>sum+n,0));
+    declarations.forEach((_,i)=>delete v['agree'+i]);
+  }
   if(page>=questionnaire(v).length)throw Error();
   // The earlier forecast was a monthly average over a different period.
   // Never reuse those amounts or counts as three-month totals.
@@ -63,22 +76,19 @@ async function openDraft(file,password,importing=false){
     }
     if(needsTotals)declarations.forEach((_,i)=>delete v['agree'+i]);
   }
-  const signature=stage===1&&!legacy?obj.signature||'':'';
-  if(signature&&!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(signature))throw Error();
-  return {answers:project(v),pageIndex:page,signature,needsTotals};
+  return {answers:project(v),pageIndex:page,needsTotals,previousDDQ,needsRisks,reviewAudit};
 }
-let saving,importing;
-function showDraftDialog(save,fromInitial=false){
-  importing=fromInitial;
+let saving;
+function showDraftDialog(save){
   if(!crypto.subtle){alert('Encrypted drafts require a browser with Web Crypto support.');return;}
   saving=save;
   $('draftForm').reset();$('draftError').textContent='';
   $('fileLabel').hidden=save;$('file').required=!save;
   $('repeatLabel').hidden=!save;$('repeat').required=save;
   $('pass').minLength=save?12:1;
-  $('modalName').textContent=save?'Save encrypted draft':importing?'Import from Initial':'Open encrypted draft';
-  $('draftNote').textContent=save?'This file will contain only this questionnaire'+(stage===1?', including any drawn signature':'')+'. Use at least 12 characters. A lost passphrase cannot be recovered. Keep this file private.':importing?'Choose an Initial draft. Only matching company and personal details will be imported.':'Choose an .aml-draft file. Opening it replaces this questionnaire in this tab.';
-  $('submitDraft').textContent=save?'Download draft':importing?'Import':'Open draft';
+  $('modalName').textContent=save?'Save encrypted draft':'Open encrypted draft';
+  $('draftNote').textContent=save?'This file will contain only this questionnaire. Use at least 12 characters. A lost passphrase cannot be recovered. Keep this file private.':'Choose an .aml-draft file. Opening it replaces this questionnaire in this tab.';
+  $('submitDraft').textContent=save?'Download draft':'Open draft';
   $('dialog').showModal();
 }
 $('save').onclick=()=>showDraftDialog(true);
@@ -100,16 +110,13 @@ $('draftForm').onsubmit=async e=>{
       setTimeout(()=>URL.revokeObjectURL(a.href),60000);
       $('status').textContent='Draft download requested';
     }else{
-      const data=await openDraft($('file').files[0],password,importing);
-      if(importing){
-        $('dialog').close();
-        copyInitial(data.answers);
-        return;
-      }
+      const data=await openDraft($('file').files[0],password);
       if(dirty&&!confirm('Discard unsaved changes in this questionnaire?'))return;
-      if(stage===1)await restoreSignature(data.signature);
       answers=data.answers;pageIndex=data.pageIndex;
       resetChecks();navigate(pageIndex);$('status').textContent='Draft opened';
+      if(data.previousDDQ)alert('This draft uses the previous DDQ format. Review the company, group and tax details in sections 1 and 2, then reconfirm the declarations. Your original file is unchanged.');
+      if(data.needsRisks)alert('Please review the client total, complete the new risk breakdown in section 4.1 and reconfirm the declarations. Your original draft is unchanged.');
+      if(data.reviewAudit)alert('Review the forecast geography in 5.3 and the revised questions in Section 6. Previous combined audit details are in Scope. Removed fields remain in the original draft only. Please reconfirm the declarations.');
       if(data.needsTotals)alert('This draft used monthly averages. Please enter the totals for the last and next 3 months as applicable in section 3.3 and reconfirm the declarations. Your original draft is unchanged.');
     }
     dirty=false;$('dialog').close();
